@@ -4,7 +4,7 @@ import { useBuilderStore } from "@/lib/store";
 import { useToastStore } from "@/lib/toast";
 import { ToastHost } from "@/components/ui/Toast";
 import type { ResumeData } from "@/lib/types";
-import { ExportSection, slugifyName } from "./ExportSection";
+import { ExportSection, pdfFileName, slugifyName, templateFileSuffix } from "./ExportSection";
 
 const renderedPdf = async (): Promise<Blob> => new Blob(["%PDF-engine"], { type: "application/pdf" });
 const mockRenderResumePdf = jest.fn<Promise<Blob>, [ResumeData]>(renderedPdf);
@@ -124,7 +124,7 @@ describe("ExportSection", () => {
     await clickDownload();
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Fill in your name, email, and location in Basic info before downloading.",
+      "Add your email and location in Basic info to download.",
     );
     expect(saved).toHaveLength(0);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -141,17 +141,18 @@ describe("ExportSection", () => {
     renderExport();
     await clickDownload();
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Fix the highlighted fields in Basic info before downloading.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Fix the email in Basic info to download.");
     expect(saved).toHaveLength(0);
   });
 
   it("downloads the PDF directly — no print dialog — for every template family", async () => {
     fillCompleteBasicInfo();
     renderExport();
-    for (const id of ["atlas", "ember", "twin", "dossier"]) {
+    for (const [id, name] of [["atlas", "atlas"], ["ember", "ember"], ["twin", "twin"], ["dossier", "dossier"]]) {
       act(() => useBuilderStore.getState().setTemplateId(id));
       await clickDownload();
-      await waitFor(() => expect(saved.at(-1)?.download).toBe("jamie_rivera.pdf"));
+      // Each template gets its own file name, so the browser doesn't number them.
+      await waitFor(() => expect(saved.at(-1)?.download).toBe(`jamie_rivera_${name}.pdf`));
       expect(mockRenderResumePdf).toHaveBeenLastCalledWith(expect.objectContaining({ templateId: id }));
     }
     expect(saved).toHaveLength(4);
@@ -252,7 +253,7 @@ describe("ExportSection", () => {
       await userEvent.clear(input);
       await userEvent.type(input, "my resume");
       await clickDownload();
-      await waitFor(() => expect(saved.at(-1)?.download).toBe("my_resume.pdf"));
+      await waitFor(() => expect(saved.at(-1)?.download).toBe("my_resume_atlas.pdf"));
     });
 
     it("keeps the edited name even if the resume's own name field changes afterward", async () => {
@@ -294,5 +295,25 @@ describe("ExportSection", () => {
     expect(slugifyName("  Ada  Lovelace! ")).toBe("ada_lovelace");
     expect(slugifyName("!!!")).toBe("resume");
     expect(slugifyName("", "cover_letter")).toBe("cover_letter");
+  });
+
+  it("adds the template's name to the file name, once", () => {
+    expect(pdfFileName("Jane Doe", "atlas")).toBe("jane_doe_atlas.pdf");
+    expect(pdfFileName("Jane Doe", "ember")).toBe("jane_doe_ember.pdf");
+    expect(pdfFileName("", "atlas")).toBe("resume_atlas.pdf");
+    expect(pdfFileName("", "atlas", "cover_letter")).toBe("cover_letter_atlas.pdf");
+    // Not doubled when the typed name already ends with it.
+    expect(pdfFileName("jane_doe_atlas", "atlas")).toBe("jane_doe_atlas.pdf");
+    expect(pdfFileName("atlas", "atlas")).toBe("atlas.pdf");
+    // Unknown ids fall back to the default template, like the renderer.
+    expect(pdfFileName("Jane", "no-such-template")).toBe("jane_atlas.pdf");
+    expect(templateFileSuffix("Jane", "ember")).toBe("_ember.pdf");
+  });
+
+  it("shows the template ending beside the file name field", () => {
+    fillCompleteBasicInfo();
+    act(() => useBuilderStore.getState().setTemplateId("ember"));
+    renderExport();
+    expect(screen.getByText("_ember.pdf")).toBeInTheDocument();
   });
 });

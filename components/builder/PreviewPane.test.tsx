@@ -15,7 +15,20 @@ jest.mock("./PdfEnginePreview", () => ({
 
 beforeEach(() => {
   mockRenderResumePdf.mockClear();
+  localStorage.clear();
   useBuilderStore.getState().resetStore();
+});
+
+describe("PreviewPane template picker", () => {
+  it("saves a picked template right away, so a reload keeps it", async () => {
+    useBuilderStore.getState().updateBasicInfo({ name: "Jamie Rivera" });
+    render(<PreviewPane />);
+    await userEvent.click(screen.getByRole("button", { name: "Choose a template" }));
+    await userEvent.click(screen.getByRole("option", { name: "Ember" }));
+    expect(useBuilderStore.getState().templateId).toBe("ember");
+    const saved = JSON.parse(localStorage.getItem("resumeData")!);
+    expect(saved).toMatchObject({ templateId: "ember", basicInfo: { name: "Jamie Rivera" } });
+  });
 });
 
 describe("PreviewPane empty template preview", () => {
@@ -156,5 +169,21 @@ describe("PreviewPane exact PDF preview", () => {
     await waitFor(() => expect(mockRenderResumePdf).toHaveBeenLastCalledWith(expect.objectContaining({ templateId: "oxford" })), {
       timeout: 2000,
     });
+  });
+});
+
+describe("PreviewPane invalid values", () => {
+  it("leaves values the form marks invalid off the PDF it previews", async () => {
+    const data = makeFullResumeData({ templateId: "atlas" });
+    data.basicInfo = { ...data.basicInfo, email: "jamie@", phone: "12345" };
+    data.sections.experience = [{ company: "Acme", role: "Engineer", startDate: "2022-06", endDate: "2021-01", bullets: [] }];
+    useBuilderStore.getState().loadFromData(data);
+    render(<PreviewPane />);
+    await waitFor(() => expect(screen.getByTestId("pdf-engine-preview")).toHaveTextContent("ready"));
+    const printed = mockRenderResumePdf.mock.calls[mockRenderResumePdf.mock.calls.length - 1][0];
+    expect(printed.basicInfo).toMatchObject({ email: "", phone: "" });
+    expect(printed.sections.experience?.[0]).toMatchObject({ company: "Acme", startDate: "", endDate: "", current: false });
+    // The form still holds what was typed.
+    expect(useBuilderStore.getState().basicInfo.email).toBe("jamie@");
   });
 });

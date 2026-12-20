@@ -12,6 +12,7 @@ import {
 } from "@/lib/ads";
 import { BRAND } from "@/lib/brand";
 import { HOME_DESCRIPTION, HOME_TITLE, SITE_KEYWORDS, SITE_NAME } from "@/lib/seo";
+import { SAVED_RESUME_MARKER_SCRIPT } from "@/lib/storage";
 import { THEME_BOOTSTRAP_SCRIPT } from "@/lib/theme";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
@@ -171,6 +172,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col antialiased" suppressHydrationWarning>
         <Script id="theme-bootstrap" strategy="beforeInteractive">
           {THEME_BOOTSTRAP_SCRIPT}
+        </Script>
+        {/* Marks <html> when a saved resume exists, so the builder hides its
+            empty static form until the draft loads. beforeInteractive Scripts
+            belong in the root layout; a raw <script> in app/builder/layout
+            made React log an error on client navigation to /builder. Only
+            [data-builder-pending] reads the mark, so other pages ignore it. */}
+        <Script id="saved-resume-marker" strategy="beforeInteractive">
+          {SAVED_RESUME_MARKER_SCRIPT}
         </Script>
         {children}
       </body>

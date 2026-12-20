@@ -3,6 +3,7 @@
  */
 import worker from "./index";
 import { resetThrottleForTests } from "../lib/optimizeThrottle";
+import { resetAiStateForTests } from "../lib/optimizeServer";
 
 const env: Env = { GROQ_API_KEY: "", GROQ_MODEL: "openai/gpt-oss-120b" };
 
@@ -12,6 +13,7 @@ function post(path: string, body: unknown = {}) {
 
 beforeEach(() => {
   resetThrottleForTests();
+  resetAiStateForTests();
 });
 
 describe("optimize Worker", () => {
@@ -35,6 +37,36 @@ describe("optimize Worker", () => {
   it("returns 503 on /api/import when the Groq secret is not configured", async () => {
     const res = await post("/api/import", { text: "Jordan Lee\nSoftware Engineer\nWork History\nAcme Corp" });
     expect(res.status).toBe(503);
+  });
+});
+
+describe("Mistral fallback settings", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("passes the Mistral secret and model through to the chain", async () => {
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ choices: [{ message: { content: '{"summary":"From Mistral."}' } }] }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const res = await worker.fetch(
+      new Request("https://example.com/api/optimize", {
+        method: "POST",
+        body: JSON.stringify({ kind: "summary", summary: "I build backends." }),
+      }),
+      { ...env, MISTRAL_API_KEY: "mistral_test", MISTRAL_MODEL: "ministral-14b-latest" },
+    );
+    expect(res.status).toBe(200);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://api.mistral.ai/v1/chat/completions");
+    expect(fetchMock.mock.calls[0][1].headers.authorization).toBe("Bearer mistral_test");
+  });
+
+  it("still answers with no Mistral secret set", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    const res = await post("/api/optimize", { kind: "summary", summary: "I build backends." });
+    expect(res.status).toBe(503);
+    await expect(res.json()).resolves.toMatchObject({ code: "not_configured" });
   });
 });
 

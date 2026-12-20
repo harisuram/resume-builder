@@ -51,6 +51,13 @@ async function settled(page: Page) {
   );
 }
 
+/** On a phone the step's buttons tuck away while scrolling down and come
+ * back at the bottom of the step, which is where a person reaches for them. */
+async function revealFooter(page: Page) {
+  await page.locator("[data-builder-scroll]").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(page.getByRole("button", { name: "Save & Next" })).toBeVisible();
+}
+
 async function noSidewaysScroll(page: Page) {
   await settled(page);
   const overflow = await page.evaluate(() => {
@@ -150,7 +157,7 @@ test("writes a cover letter in the resume's template and downloads exactly that 
   await shot(page, "desktop-download");
 
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PDF" }).click()]);
-  expect(file.suggestedFilename()).toMatch(/_cover_letter\.pdf$/);
+  expect(file.suggestedFilename()).toMatch(/_cover_letter_[a-z0-9_]+\.pdf$/);
   const text = await pdfText((await file.path())!);
   const resume = nearBottomResume("atlas");
   for (const line of [
@@ -205,6 +212,7 @@ test.describe("on a phone", () => {
 
     const next = page.getByRole("button", { name: "Save & Next" });
     for (const heading of ["Greeting", "Opening", "Why you're interested", "Skills & experience", "Achievements", "Why you're a good fit", "Closing"]) {
+      await revealFooter(page);
       await next.click();
       await expect(page.getByRole("heading", { name: heading })).toBeVisible();
       if (heading !== "Greeting" && heading !== "Closing") {
@@ -220,12 +228,14 @@ test.describe("on a phone", () => {
     await shot(page, "phone-menu");
     await menu.getByRole("button", { name: "Close sections menu" }).click();
 
+    await revealFooter(page);
     await page.getByRole("button", { name: "Preview resume" }).click();
     const sheet = page.getByRole("dialog", { name: "Cover letter preview" });
     await expect(sheet.getByTestId("pdf-engine-preview").getByRole("status")).toHaveText(/^\d+ pages?$/, { timeout: 60_000 });
     await shot(page, "phone-preview");
     await sheet.getByRole("button", { name: "Continue editing" }).click();
 
+    await revealFooter(page);
     await next.click();
     await expect(page.getByRole("heading", { name: "Preview & download" })).toBeVisible();
     await expect(page.getByTestId("pdf-engine-preview").getByRole("status")).toHaveText(/^\d+ pages?$/, { timeout: 60_000 });

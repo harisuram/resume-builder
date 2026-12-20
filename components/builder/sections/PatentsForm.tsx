@@ -9,6 +9,7 @@ import { getPatentErrors, MAX_FIELD_LENGTH } from "@/lib/validation";
 import { ItemCard, useFocusNewIndex } from "./ItemCard";
 import { SectionFormHeader } from "./SectionFormHeader";
 import { SkippedNotice } from "./SkippedNotice";
+import { MonthInput } from "@/components/ui/MonthInput";
 
 const EMPTY: Patent = { title: "" };
 
@@ -73,11 +74,10 @@ export function PatentsForm() {
                     />
                   </FieldGroup>
                   <FieldGroup label="Date (optional)" htmlFor={`patent-${i}-date`}>
-                    <TextInput
+                    <MonthInput
                       id={`patent-${i}-date`}
-                      type="month"
                       value={patent.date ?? ""}
-                      onChange={(e) => updateListItem("patents", i, { date: e.target.value || undefined })}
+                      onValueChange={(date) => updateListItem("patents", i, { date: date || undefined })}
                     />
                   </FieldGroup>
                   <FieldGroup label="Link (optional)" htmlFor={`patent-${i}-link`} error={linkError}>

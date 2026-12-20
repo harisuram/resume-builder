@@ -530,15 +530,15 @@ describe("loadFromData / resetStore", () => {
     expect(state.templateId).toBe("harbor");
   });
 
-  it("applyImportedResume keeps an existing photo", () => {
+  it("applyImportedResume drops the replaced draft's photo, like starting a new resume", () => {
     useBuilderStore.getState().setPhoto("data:image/jpeg;base64,abc123");
     useBuilderStore.getState().applyImportedResume({
       basicInfo: { name: "Jamie", email: "jamie@example.com", phone: "", location: "Austin, TX", links: {} },
       sections: {},
       filled: ["basicInfo"],
     });
-    expect(useBuilderStore.getState().photo).toBe("data:image/jpeg;base64,abc123");
-    expect(useBuilderStore.getState().sectionStatus.photo).toBe("complete");
+    expect(useBuilderStore.getState().photo).toBeNull();
+    expect(useBuilderStore.getState().sectionStatus.photo).toBe("not_started");
   });
 
   it("resetStore returns to the initial empty state", () => {

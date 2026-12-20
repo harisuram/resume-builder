@@ -14,7 +14,8 @@ describe("parseResumeMonth", () => {
     expect(parseResumeMonth("January 2020")).toBe("2020-01");
     expect(parseResumeMonth("2020-03")).toBe("2020-03");
     expect(parseResumeMonth("03/2021")).toBe("2021-03");
-    expect(parseResumeMonth("2021")).toBe("2021-01");
+    // A year alone stays a year: no invented month.
+    expect(parseResumeMonth("2021")).toBe("2021");
     expect(parseResumeMonth("Present")).toBeUndefined();
   });
 });

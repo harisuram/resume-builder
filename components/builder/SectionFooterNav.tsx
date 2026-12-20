@@ -101,6 +101,8 @@ export function SectionFooterNav({
   // A new step opens at the top with the actions in view. Hiding is decided
   // from the shell scroller, which is what actually moves on a phone.
   useEffect(() => {
+    // Resetting on a step change is the point of this effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setActionsHidden(false);
   }, [clearLabel]);
 

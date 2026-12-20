@@ -6,6 +6,7 @@ import { makeFullResumeData } from "@/test-utils/fixtures";
 import { pdfStyle } from "@/test-utils/reactPdfMock";
 import { TEMPLATES, getTheme, headerColor } from "@/components/templates/shared/theme";
 import { ResumePdfDocument } from "./ResumePdfDocument";
+import { INLINE_LIST_SEPARATOR } from "./pdfText";
 import { PDF_SANS, PDF_SERIF } from "./fonts";
 
 jest.mock("@react-pdf/renderer", () => jest.requireActual<typeof import("../../test-utils/reactPdfMock")>("../../test-utils/reactPdfMock").reactPdfMock());
@@ -229,7 +230,9 @@ describe("ResumePdfDocument", () => {
     it("sets the narrow column's lists inline rather than as chips", () => {
       const { container, data } = renderDoc({ templateId: "twin" });
       const skills = data.sections.skills!;
-      expect(texts(container)).toContain(skills.join("  ·  "));
+      // No-break spaces around the dot: plain double spaces were a
+      // hyphenation point to react-pdf (see pdfText.ts).
+      expect(texts(container)).toContain(skills.join(INLINE_LIST_SEPARATOR));
     });
   });
 

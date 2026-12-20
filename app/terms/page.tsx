@@ -49,10 +49,14 @@ export default function TermsPage() {
 
         <SectionHeading>The optional AI features</SectionHeading>
         <Body>
-          Resume import and the “Make ATS-friendly” rewrite use a third-party AI model. AI output can be wrong — it may
-          misplace a section, drop a detail, or phrase something in a way that overstates or understates what you did.
-          Always read the result and correct it before you use it. These features may be limited, paused, or
-          unavailable at busy times, and they’re offered as a convenience without any guarantee.
+          Resume import and the AI rewrite and suggestion buttons use third-party AI models. AI output can be wrong — it
+          may misplace a section, drop a detail, or phrase something in a way that overstates or understates what you
+          did. Always read the result and correct it before you use it. The free AI may be limited, paused, or
+          unavailable at busy times, and it’s offered as a convenience without any guarantee.
+        </Body>
+        <Body>
+          If you use your own AI provider’s API key, your use of that provider is between you and them, including any
+          charges, and you’re responsible for keeping the key safe.
         </Body>
 
         <SectionHeading>Templates and site content</SectionHeading>

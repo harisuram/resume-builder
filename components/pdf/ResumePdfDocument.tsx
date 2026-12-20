@@ -14,7 +14,7 @@ import {
 import { DEFAULT_DIAL_CODE } from "@/lib/countryCodes";
 import { formatGrade } from "@/lib/grades";
 import { linkHref } from "@/lib/link";
-import { formatDateRange, formatMonth, isCurrentExperience } from "@/lib/date";
+import { companyWithLocation, formatDateRange, formatMonth, isCurrentExperience } from "@/lib/date";
 import { PAGE_INSET_PX, PAGE_PAD_X_PX, PAGE_PAD_Y_PX } from "@/lib/page";
 import { mixHex, tintHex } from "@/lib/pdf/color";
 import { SUMMARY_COPY, resumeSectionTitle } from "@/lib/persona";
@@ -26,6 +26,7 @@ import { CoverLetterBody } from "./CoverLetterBody";
 import { PDF_DISPLAY, PDF_SANS, PDF_SERIF } from "./fonts";
 import { VariantPages } from "./variantPages";
 import { PdfBullet, PdfIcon } from "./PdfIcon";
+import { INLINE_LIST_SEPARATOR, withPdfText } from "./pdfText";
 
 /** The HTML templates are designed in CSS px on a 794px-wide A4 sheet
  * (lib/page.ts); a PDF page is 595.28pt wide. 1px = 0.75pt, so every size
@@ -83,7 +84,10 @@ const onRail = (rail: string): Ink => ({
 /** With `letter`, the same template draws a cover letter instead: each
  * layout keeps its own header (name, contact, photo, band or rail) and sets
  * the letter where the resume's sections would go. */
-export function ResumePdfDocument({ data, letter }: { data: ResumeData; letter?: LetterContent }) {
+export function ResumePdfDocument({ data: raw, letter: rawLetter }: { data: ResumeData; letter?: LetterContent }) {
+  // Zero-width characters in the text would let lines break mid-word.
+  const data = withPdfText(raw);
+  const letter = rawLetter && withPdfText(rawLetter);
   const theme = getTheme(data.templateId);
   const name = data.basicInfo.name || "Your Name";
   return (
@@ -402,7 +406,10 @@ function TwoColumnPages({ data, theme, letter }: { data: ResumeData; theme: Temp
           <Summary data={data} theme={theme} ink={ink} />
           {wide.map((key) => (
             <View key={key}>
-              <PdfSection section={key} data={data} theme={theme} ink={ink} />
+              {/* The 68% column wraps a bullet onto more lines than a full-
+                  width page does; held whole, one long bullet that missed the
+                  page left a block of blank space above the page break. */}
+              <PdfSection section={key} data={data} theme={theme} ink={ink} fineBreaks />
             </View>
           ))}
         </View>
@@ -589,7 +596,20 @@ export function Avatar({ name, photo, fill, size }: { name: string; photo?: stri
   );
 }
 
-export function SectionHeading({ theme, section, title, ink }: { theme: TemplateTheme; section: SectionKey; title: string; ink: Ink }) {
+export function SectionHeading({
+  theme,
+  section,
+  title,
+  ink,
+  keepPt,
+}: {
+  theme: TemplateTheme;
+  section: SectionKey;
+  title: string;
+  ink: Ink;
+  /** Space (pt) the heading needs below it, in place of the default. */
+  keepPt?: number;
+}) {
   const { accent, headingStyle, italicHeadings } = theme;
   const color = ink.light ? WHITE : accent;
   const titleStyle: Style = {
@@ -602,7 +622,7 @@ export function SectionHeading({ theme, section, title, ink }: { theme: Template
   };
   // Headings never end a page on their own — the HTML print does the same
   // with `break-after: avoid`.
-  const keep = { marginBottom: pt(8), minPresenceAhead: pt(40) };
+  const keep = { marginBottom: pt(8), minPresenceAhead: keepPt ?? pt(40) };
   const iconName = SECTION_ICON_NAMES[section];
 
   switch (headingStyle) {
@@ -923,11 +943,11 @@ export function SectionHeading({ theme, section, title, ink }: { theme: Template
 
 /** Title-and-date row shared by education, experience and additional. Kept
  * together with the first line under it so a role never ends a page alone. */
-export function EntryHeader({ title, date, ink }: { title: ReactNode; date?: string; ink: Ink }) {
+export function EntryHeader({ title, date, ink, keepPt }: { title: ReactNode; date?: string; ink: Ink; keepPt?: number }) {
   return (
     <View
       wrap={false}
-      minPresenceAhead={pt(18)}
+      minPresenceAhead={keepPt ?? pt(18)}
       style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: pt(12) }}
     >
       <Text style={{ ...text(13), fontWeight: 600, color: ink.strong }}>{title}</Text>
@@ -936,25 +956,140 @@ export function EntryHeader({ title, date, ink }: { title: ReactNode; date?: str
   );
 }
 
-export function Bullets({ items, theme, ink, first = false }: { items: string[]; theme: TemplateTheme; ink: Ink; first?: boolean }) {
+/** Bullet text: 12px at a 1.375 line height. */
+const BULLET_LINE_PT = pt(12) * 1.375;
+/** Standard widow/orphan control: a bullet that splits across pages keeps
+ * at least BULLET_ORPHANS lines with its mark and carries at least
+ * BULLET_WIDOWS to the next page, so a bullet of three lines or fewer always
+ * moves whole and only a longer one splits. */
+const BULLET_ORPHANS = 2;
+const BULLET_WIDOWS = 2;
+/** Height the mark's unbreakable column claims when react-pdf decides where
+ * to break, in lines: orphans + widows - 1. With less room the mark breaks
+ * and the whole bullet moves. With that much room the text can always split
+ * legally — react-pdf won't split a text of fewer than orphans + widows
+ * lines at all, and a keep shorter than this let a 3-line bullet's mark stay
+ * while all its lines moved, leaving a lone dash. */
+const BULLET_KEEP_LINES = BULLET_ORPHANS + BULLET_WIDOWS - 1;
+/** That height in pt, plus a hair so rounding in the line boxes can't let the
+ * mark stay while the text's lines all move. */
+export const BULLET_KEEP_PT = BULLET_KEEP_LINES * BULLET_LINE_PT + 0.5;
+/** What a heading or role title keeps under it: enough for its first
+ * bullet to stay (whole if short, at least two lines if long). */
+export const TITLE_BULLETS_KEEP_PT = BULLET_KEEP_PT;
+
+export function Bullets({
+  items,
+  theme,
+  ink,
+  first = false,
+  splitLong = false,
+}: {
+  items: string[];
+  theme: TemplateTheme;
+  ink: Ink;
+  first?: boolean;
+  /** Let a bullet that doesn't fit break between its lines (mark kept with
+   * the first lines) instead of moving whole to the next page. */
+  splitLong?: boolean;
+}) {
   const cleaned = items.filter(Boolean);
   if (cleaned.length === 0) return null;
   const kind = bulletKind(theme);
+  const markTop = pt(12 * 0.35);
+  const markSize = pt(8);
+  const textStyle: Style = { flex: 1, ...text(12), lineHeight: 1.375, color: ink.strong };
   return (
     <View style={{ marginTop: first ? 0 : pt(4), gap: pt(2) }}>
-      {cleaned.map((item, i) => (
-        // One unit: react-pdf splits a row's children independently, so a
-        // bullet whose text didn't fit left its mark alone at the foot of the
-        // page and started the next one with an unmarked line.
-        <View key={i} wrap={false} style={{ flexDirection: "row", gap: pt(6) }}>
-          <View style={{ marginTop: pt(12 * 0.35) }}>
-            <PdfBullet kind={kind} size={pt(8)} color={ink.mark} />
+      {cleaned.map((item, i) =>
+        splitLong ? (
+          // Splittable row. react-pdf splits a row's children independently,
+          // so the mark sits in an unbreakable column BULLET_KEEP_LINES
+          // tall: with less room than that left on the page the mark breaks
+          // and takes the text (every child after it) to the next page with
+          // it. With the room, the mark stays and the text splits under the
+          // orphans/widows rule beside it.
+          // Negative margins hand the reserved height (and the mark's width)
+          // back, so the row is laid out exactly as tall as its text; the
+          // indent lives on the text, so lines continued on the next page —
+          // where the mark doesn't follow — stay in line with the first.
+          <View key={i} style={{ flexDirection: "row" }}>
+            {/* So a mark that breaks never leaves the row with nothing on
+                this page: react-pdf answers that by keeping the whole row
+                here when it's also its list's first, past the bottom margin. */}
+            <BreakAnchor />
+            <View
+              wrap={false}
+              style={{
+                width: markSize,
+                marginRight: -markSize,
+                paddingTop: markTop,
+                height: BULLET_KEEP_PT,
+                marginBottom: markTop + markSize - BULLET_KEEP_PT,
+              }}
+            >
+              <PdfBullet kind={kind} size={markSize} color={ink.mark} />
+            </View>
+            <Text
+              orphans={BULLET_ORPHANS}
+              widows={BULLET_WIDOWS}
+              style={{ ...textStyle, marginLeft: markSize + pt(6) }}
+            >
+              {item}
+            </Text>
           </View>
-          <Text style={{ flex: 1, ...text(12), lineHeight: 1.375, color: ink.strong }}>{item}</Text>
-        </View>
-      ))}
+        ) : (
+          // One unit: react-pdf splits a row's children independently, so a
+          // bullet whose text didn't fit left its mark alone at the foot of the
+          // page and started the next one with an unmarked line.
+          <View key={i} wrap={false} style={{ flexDirection: "row", gap: pt(6) }}>
+            <View style={{ marginTop: markTop }}>
+              <PdfBullet kind={kind} size={markSize} color={ink.mark} />
+            </View>
+            <Text style={textStyle}>{item}</Text>
+          </View>
+        ),
+      )}
     </View>
   );
+}
+
+/** Zero-size first child. react-pdf only honours `minPresenceAhead` (or
+ * lets an unbreakable child move on) when something precedes it in its
+ * container: as a first child it stays put, so a heading or role title was
+ * left alone at the foot of a page while everything under it moved on — and
+ * a first child with nothing left on the page made react-pdf keep its whole
+ * container there, past the bottom margin. An anchor ahead of it lets it go. */
+function BreakAnchor() {
+  return <View style={{ width: 0, height: 0 }} />;
+}
+
+/** EntryHeader on one line (13px at 1.5). */
+const ENTRY_HEADER_PT = pt(13) * 1.5;
+/** Below a role title: Bullets' top margin and its first bullet's keep, so a
+ * role that crosses the page break starts with its title and at least two
+ * lines (or its whole first bullet, if that is short) on the first page. */
+export const ENTRY_BULLETS_KEEP_PT = pt(4) + TITLE_BULLETS_KEEP_PT;
+/** Below a project title: its description under the same orphans/widows
+ * rule as a bullet (whole if three lines or fewer). */
+const DESCRIPTION_KEEP_PT = BULLET_KEEP_PT;
+
+/** What a section heading keeps with it under fineBreaks: the first entry's
+ * title and the lines that title itself keeps, so the chain never strands
+ * the heading. Others keep the default. */
+function fineHeadingKeep(section: SectionKey): number | undefined {
+  switch (section) {
+    case "keyAchievements":
+      return TITLE_BULLETS_KEEP_PT;
+    case "experience":
+    case "internships":
+    case "partTime":
+      return ENTRY_HEADER_PT + ENTRY_BULLETS_KEEP_PT;
+    case "projects":
+      return ENTRY_HEADER_PT + DESCRIPTION_KEEP_PT;
+    default:
+      return undefined;
+  }
 }
 
 export function itemGap(theme: TemplateTheme) {
@@ -972,6 +1107,7 @@ export function PdfSection({
   ink,
   preferInline = false,
   hideHeading = false,
+  fineBreaks = false,
 }: {
   section: SectionKey;
   data: ResumeData;
@@ -981,9 +1117,20 @@ export function PdfSection({
   preferInline?: boolean;
   /** The layout draws the title itself (the labeled CV's label column). */
   hideHeading?: boolean;
+  /** Page breaks may fall inside a long bullet or project description
+   * (see Bullets' splitLong), and headings, role and project titles are
+   * kept with the first lines under them. */
+  fineBreaks?: boolean;
 }) {
   const title = resumeSectionTitle(section, data);
-  const heading = hideHeading ? null : <SectionHeading theme={theme} section={section} title={title} ink={ink} />;
+  const heading = hideHeading ? null : fineBreaks ? (
+    <>
+      <BreakAnchor />
+      <SectionHeading theme={theme} section={section} title={title} ink={ink} keepPt={fineHeadingKeep(section)} />
+    </>
+  ) : (
+    <SectionHeading theme={theme} section={section} title={title} ink={ink} />
+  );
   const compact = preferInline || theme.density === "compact";
   const s = data.sections;
 
@@ -994,7 +1141,7 @@ export function PdfSection({
       return (
         <>
           {heading}
-          <Bullets items={s.keyAchievements!} theme={theme} ink={ink} first />
+          <Bullets items={s.keyAchievements!} theme={theme} ink={ink} first splitLong={fineBreaks} />
         </>
       );
     case "education":
@@ -1032,17 +1179,19 @@ export function PdfSection({
               // Fragmentable, like the HTML: a long role splits across pages
               // between bullets instead of jumping whole to the next sheet.
               <View key={i}>
+                {fineBreaks && <BreakAnchor />}
                 <EntryHeader
+                  keepPt={fineBreaks && exp.bullets.some(Boolean) ? ENTRY_BULLETS_KEEP_PT : undefined}
                   title={
                     <>
                       {exp.role}
-                      <Text style={{ fontWeight: 400, color: ink.soft }}>{exp.company ? ` ${exp.company}` : ""}</Text>
+                      <Text style={{ fontWeight: 400, color: ink.soft }}>{companyWithLocation(exp) ? ` ${companyWithLocation(exp)}` : ""}</Text>
                     </>
                   }
                   date={formatDateRange(exp.startDate, exp.endDate, isCurrentExperience(exp))}
                   ink={ink}
                 />
-                <Bullets items={exp.bullets} theme={theme} ink={ink} />
+                <Bullets items={exp.bullets} theme={theme} ink={ink} splitLong={fineBreaks} />
               </View>
             ))}
           </View>
@@ -1055,9 +1204,10 @@ export function PdfSection({
           <View style={{ gap: itemGap(theme) }}>
             {s.projects!.map((project, i) => (
               <View key={i}>
+                {fineBreaks && <BreakAnchor />}
                 <View
                   wrap={false}
-                  minPresenceAhead={pt(18)}
+                  minPresenceAhead={fineBreaks ? DESCRIPTION_KEEP_PT : pt(18)}
                   style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: pt(8) }}
                 >
                   <Text style={{ ...text(13), fontWeight: 600, color: ink.strong }}>{project.name}</Text>
@@ -1067,7 +1217,12 @@ export function PdfSection({
                     </Link>
                   )}
                 </View>
-                <Text style={{ ...text(12), lineHeight: 1.375, color: ink.strong }}>{project.description}</Text>
+                <Text
+                  {...(fineBreaks ? { orphans: BULLET_ORPHANS, widows: BULLET_WIDOWS } : {})}
+                  style={{ ...text(12), lineHeight: 1.375, color: ink.strong }}
+                >
+                  {project.description}
+                </Text>
                 {project.technologies && project.technologies.length > 0 && (
                   <Text style={{ marginTop: pt(2), ...text(11), color: ink.faint }}>{project.technologies.join(" · ")}</Text>
                 )}
@@ -1211,7 +1366,7 @@ export function SkillGroupLines({ groups, ink }: { groups: SkillGroup[]; ink: In
 
 export function ChipOrInline({ items, accent, inline, ink }: { items: string[]; accent: string; inline: boolean; ink: Ink }) {
   if (inline) {
-    return <Text style={{ ...text(12), lineHeight: 1.625, color: ink.strong }}>{items.join("  ·  ")}</Text>;
+    return <Text style={{ ...text(12), lineHeight: 1.625, color: ink.strong }}>{items.join(INLINE_LIST_SEPARATOR)}</Text>;
   }
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: pt(6) }}>

@@ -9,6 +9,7 @@ import { SectionFooterNav } from "@/components/builder/SectionFooterNav";
 import { TemplateRail } from "@/components/builder/TemplateRail";
 import { SidebarToggleIcon, useCollapsibleSidebar } from "@/components/builder/useCollapsibleSidebar";
 import { ToastHost } from "@/components/ui/Toast";
+import { AiSourceHost } from "@/components/ai/AiControls";
 import { ADSENSE_SLOTS } from "@/lib/ads";
 import { hasSavedCoverLetter, loadCoverLetter } from "@/lib/coverLetter";
 import { persistCurrentLetter, useCoverLetterStore } from "@/lib/coverLetterStore";
@@ -383,6 +384,7 @@ export function CoverLetterShell() {
         </div>
 
         <ToastHost />
+        <AiSourceHost />
       </div>
       <MobileSectionMenu<LetterStepKey>
         warm={menuWarm}

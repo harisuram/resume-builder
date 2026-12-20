@@ -24,6 +24,7 @@
     "thumbs:letters": "node scripts/cover-letter-thumbs.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "0.131.0",
     "@react-pdf/renderer": "^4.9.0",
     "fflate": "^0.8.3",
     "next": "16.3.5",

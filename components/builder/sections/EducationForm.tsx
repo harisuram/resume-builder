@@ -15,6 +15,7 @@ import { getEducationErrors, MAX_CHIP_LENGTH, MAX_FIELD_LENGTH } from "@/lib/val
 import { ItemCard, useFocusNewIndex } from "./ItemCard";
 import { SectionFormHeader } from "./SectionFormHeader";
 import { SkippedNotice } from "./SkippedNotice";
+import { MonthInput } from "@/components/ui/MonthInput";
 
 const EMPTY: Education = { institution: "", degree: "", startDate: "" };
 
@@ -87,13 +88,11 @@ export function EducationForm() {
               </div>
               <div className="grid grid-cols-1 gap-3 sm:col-span-2 md:grid-cols-2">
                 <FieldGroup label="Start date" htmlFor={`education-${i}-start`}>
-                  <TextInput
+                  <MonthInput
                     id={`education-${i}-start`}
-                    type="month"
                     value={edu.startDate}
                     className="w-full min-w-0 md:min-w-[14rem]"
-                    onChange={(e) => {
-                      const startDate = e.target.value;
+                    onValueChange={(startDate) => {
                       updateListItem(
                         "education",
                         i,
@@ -104,13 +103,12 @@ export function EducationForm() {
                   />
                 </FieldGroup>
                 <FieldGroup label="End date" htmlFor={`education-${i}-end`} error={endError}>
-                  <TextInput
+                  <MonthInput
                     id={`education-${i}-end`}
-                    type="month"
                     value={edu.endDate ?? ""}
                     disabled={!edu.startDate}
                     className="w-full min-w-0 md:min-w-[14rem]"
-                    onChange={(e) => updateListItem("education", i, { endDate: e.target.value || undefined })}
+                    onValueChange={(endDate) => updateListItem("education", i, { endDate: endDate || undefined })}
                     onBlur={touch(`${i}.endDate`)}
                     invalid={Boolean(endError)}
                   />

@@ -200,7 +200,10 @@ describe("SkillsForm — grouped editor", () => {
       const closed = document.getElementById(second.getAttribute("aria-controls")!)!;
       const opened = document.getElementById(first.getAttribute("aria-controls")!)!;
       expect(closed).toHaveClass("max-md:grid-rows-[0fr]");
-      expect(closed.className).toContain("transition-[grid-template-rows]");
+      expect(closed.className).toContain("transition-[grid-template-rows,visibility]");
+      // Hidden once folded, so its fields leave the tab order on a phone.
+      expect(closed).toHaveClass("max-md:invisible");
+      expect(opened).not.toHaveClass("max-md:invisible");
       expect(opened).not.toHaveClass("max-md:grid-rows-[0fr]");
       expect(opened).toHaveClass("grid-rows-[1fr]");
     });

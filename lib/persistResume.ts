@@ -1,3 +1,4 @@
+import type { TemplateId } from "./types";
 import { useBuilderStore } from "./store";
 import { saveResumeData } from "./storage";
 import { showToast } from "./toast";
@@ -15,4 +16,11 @@ export function persistCurrentResume(errorMessage = DEFAULT_ERROR): boolean {
     showToast(errorMessage);
     return false;
   }
+}
+
+/** A template pick is a deliberate choice, not typing: apply it and save the
+ * draft straight away, so a reload right after picking keeps it. */
+export function chooseResumeTemplate(id: TemplateId): void {
+  useBuilderStore.getState().setTemplateId(id);
+  persistCurrentResume();
 }

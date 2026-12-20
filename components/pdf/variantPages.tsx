@@ -12,7 +12,7 @@ import {
   type TemplateTheme,
   type TemplateVariant,
 } from "@/components/templates/shared/theme";
-import { formatDateRange, isCurrentExperience } from "@/lib/date";
+import { companyWithLocation, formatDateRange, isCurrentExperience } from "@/lib/date";
 import { formatGrade } from "@/lib/grades";
 import { PAGE_INSET_PX, PAGE_PAD_Y_PX } from "@/lib/page";
 import { mixHex, tintHex } from "@/lib/pdf/color";
@@ -206,7 +206,7 @@ function TimelineSection({
               <>
                 <Text style={{ ...text(13), fontWeight: 600, color: ink.strong }}>
                   {exp.role}
-                  <Text style={{ fontWeight: 400, color: ink.soft }}>{exp.company ? ` ${exp.company}` : ""}</Text>
+                  <Text style={{ fontWeight: 400, color: ink.soft }}>{companyWithLocation(exp) ? ` ${companyWithLocation(exp)}` : ""}</Text>
                 </Text>
                 <Bullets items={exp.bullets} theme={theme} ink={ink} />
               </>

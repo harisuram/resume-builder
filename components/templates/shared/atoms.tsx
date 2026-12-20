@@ -12,7 +12,7 @@ import type {
   SectionKey,
   SkillGroup,
 } from "@/lib/types";
-import { formatDateRange, formatMonth, isCurrentExperience } from "@/lib/date";
+import { companyWithLocation, formatDateRange, formatMonth, isCurrentExperience } from "@/lib/date";
 import { DEFAULT_DIAL_CODE } from "@/lib/countryCodes";
 import { formatGrade } from "@/lib/grades";
 import { linkHref } from "@/lib/link";
@@ -347,7 +347,7 @@ export function ExperienceList({
         <div key={i} {...itemAttrs(breaks, i, exp.role)}>
           <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <p className={`text-[13px] font-semibold ${tone(light, "strong")}`}>
-              {exp.role} <span className={`font-normal ${tone(light, "soft")}`}>{exp.company ? ` ${exp.company}` : ""}</span>
+              {exp.role} <span className={`font-normal ${tone(light, "soft")}`}>{companyWithLocation(exp) ? ` ${companyWithLocation(exp)}` : ""}</span>
             </p>
             <p className={`text-[11.5px] ${tone(light, "faint")}`}>
               {formatDateRange(exp.startDate, exp.endDate, isCurrentExperience(exp))}

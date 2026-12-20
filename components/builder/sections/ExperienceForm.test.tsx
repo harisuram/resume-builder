@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AiLimitError, optimizeExperienceBullets, suggestExperienceBullets } from "@/lib/ai";
-import { BULLET_FAMILIES } from "@/lib/bulletSuggestions";
+import { closeAiSettings, resetAiSourceForTests, saveAiChoice, useAiSourceStore } from "@/lib/aiSource";
+import tradesPoints from "@/lib/bulletLibrary/trades";
 import { useBuilderStore } from "@/lib/store";
 import { useToastStore } from "@/lib/toast";
 import { ToastHost } from "@/components/ui/Toast";
@@ -19,6 +20,10 @@ jest.mock("../../../lib/ai", () => ({
 }));
 const mockOptimize = optimizeExperienceBullets as jest.Mock;
 const mockSuggest = suggestExperienceBullets as jest.Mock;
+
+/** The point text on each card in the suggestions dialog. */
+const shownPoints = (dialog: HTMLElement) =>
+  Array.from(dialog.querySelectorAll("ul button > span:first-child")).map((node) => node.textContent ?? "");
 
 beforeEach(() => {
   act(() => {
@@ -227,7 +232,7 @@ describe.each([
     await userEvent.click(screen.getByRole("button", { name: /Suggest points/ }));
     const dialog = await screen.findByRole("dialog", { name: "Pharmacist" });
     expect(mockSuggest).toHaveBeenCalledWith({ role: "Pharmacist", company: "Acme" });
-    expect(dialog).toHaveTextContent("AI suggestions");
+    expect(dialog).toHaveTextContent("Suggested points");
 
     const first = await screen.findByRole("button", { name: /Dispensed prescriptions accurately/ });
     await userEvent.click(first);
@@ -277,7 +282,102 @@ describe.each([
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => expect(dialog).toHaveTextContent("Suggested points"));
     expect(dialog).not.toHaveTextContent(/AI isn.t available/i);
-    expect(screen.getByRole("button", { name: new RegExp(BULLET_FAMILIES.trades.bullets[0]) })).toBeInTheDocument();
+    expect(shownPoints(dialog)).toHaveLength(20);
+    expect(shownPoints(dialog).every((point) => tradesPoints.includes(point))).toBe(true);
     expect(Number(localStorage.getItem("ai-optimize-limited-until"))).toBeGreaterThan(Date.now());
   });
 });
+
+describe("Suggest points before an AI is picked", () => {
+  it("still opens with the built-in points when the AI choice is cancelled", async () => {
+    resetAiSourceForTests();
+    act(() => {
+      useBuilderStore.getState().addListItem("experience", { company: "", role: "Welder", startDate: "", bullets: [""] });
+    });
+    render(<ExperienceForm sectionKey="experience" title="Experience" help="help" />);
+    await userEvent.click(screen.getByRole("button", { name: /Suggest points/ }));
+    expect(useAiSourceStore.getState().dialogOpen).toBe(true);
+    act(() => closeAiSettings(false));
+
+    const dialog = await screen.findByRole("dialog", { name: "Welder" });
+    await waitFor(() => expect(shownPoints(dialog)).toHaveLength(20));
+    expect(shownPoints(dialog).every((point) => tradesPoints.includes(point))).toBe(true);
+    expect(mockSuggest).not.toHaveBeenCalled();
+  });
+
+  it("says what's wrong with the person's own key, and shows the built-in points meanwhile", async () => {
+    saveAiChoice({ mode: "own", provider: "openai", model: "gpt-5-mini", key: "sk-user", remember: false });
+    mockSuggest.mockRejectedValue(
+      Object.assign(new Error("Your AI key wasn't accepted. Check it in AI settings."), { ownKey: true }),
+    );
+    act(() => {
+      useBuilderStore.getState().addListItem("experience", { company: "", role: "Welder", startDate: "", bullets: [""] });
+    });
+    render(
+      <>
+        <ExperienceForm sectionKey="experience" title="Experience" help="help" />
+        <ToastHost />
+      </>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Suggest points/ }));
+    expect(await screen.findByText("Your AI key wasn't accepted. Check it in AI settings.")).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "Welder" });
+    await waitFor(() => expect(shownPoints(dialog)).toHaveLength(20));
+  });
+});
+
+describe("built-in suggested points", () => {
+  const openFor = async (role: string) => {
+    act(() => {
+      useBuilderStore.getState().addListItem("experience", { company: "", role, startDate: "", bullets: [""] });
+    });
+    render(<ExperienceForm sectionKey="experience" title="Experience" help="help" />);
+    await userEvent.click(screen.getByRole("button", { name: /Suggest points/ }));
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(shownPoints(dialog)).toHaveLength(20));
+    return dialog;
+  };
+
+  it("look the same as AI points when the AI can't answer", async () => {
+    mockSuggest.mockRejectedValue(new Error("offline"));
+    const dialog = await openFor("Welder");
+    expect(dialog).toHaveTextContent("Suggested points");
+    expect(dialog).not.toHaveTextContent("AI suggestions");
+    expect(screen.getByRole("button", { name: /Get new points/ })).toBeInTheDocument();
+    // A one-off failure isn't the used-up limit, so the AI buttons stay up.
+    expect(localStorage.getItem("ai-optimize-limited-until")).toBeNull();
+  });
+
+  it("swap in 20 points not shown yet, without asking the AI again", async () => {
+    mockSuggest.mockRejectedValue(new AiLimitError("quota"));
+    const dialog = await openFor("Welder");
+    const first = shownPoints(dialog);
+
+    await userEvent.click(screen.getByRole("button", { name: /Get new points/ }));
+    await waitFor(() => expect(shownPoints(dialog)).not.toEqual(first));
+    const second = shownPoints(dialog);
+    expect(second).toHaveLength(20);
+    expect(second.filter((point) => first.includes(point))).toEqual([]);
+    expect(second.every((point) => tradesPoints.includes(point))).toBe(true);
+    expect(mockSuggest).toHaveBeenCalledTimes(1);
+  });
+
+  it("are shown straight away while the AI limit is used up", async () => {
+    localStorage.setItem("ai-optimize-limited-until", String(Date.now() + 60_000));
+    const dialog = await openFor("Welder");
+    expect(mockSuggest).not.toHaveBeenCalled();
+    expect(shownPoints(dialog).every((point) => tradesPoints.includes(point))).toBe(true);
+  });
+
+  it("can still be added one at a time or all at once", async () => {
+    mockSuggest.mockRejectedValue(new Error("offline"));
+    const dialog = await openFor("Welder");
+    const [point] = shownPoints(dialog);
+    await userEvent.click(screen.getByRole("button", { name: new RegExp(point.replace(/[[\]().*+?^$|\\]/g, "\\$&")) }));
+    expect(useBuilderStore.getState().sections.experience![0].bullets).toEqual([point]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Add all (19)" }));
+    expect(useBuilderStore.getState().sections.experience![0].bullets).toHaveLength(20);
+  });
+});
+

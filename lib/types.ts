@@ -31,6 +31,8 @@ export interface Education {
 export interface Experience {
   company: string;
   role: string;
+  /** Where the job was ("Bengaluru, India"), printed after the company. */
+  location?: string;
   startDate: string;
   endDate?: string;
   /** When true, the end date is "Present" on the preview and PDF. Legacy
@@ -60,7 +62,9 @@ export interface Patent {
   link?: string;
 }
 
-export const LANGUAGE_LEVELS = ["Native", "Fluent", "Professional", "Intermediate", "Basic"] as const;
+/** Proficient and Advanced are there because resumes use them: an import
+ * keeps the word the file had instead of swapping in a near-synonym. */
+export const LANGUAGE_LEVELS = ["Native", "Fluent", "Proficient", "Advanced", "Professional", "Intermediate", "Basic"] as const;
 export type LanguageLevel = (typeof LANGUAGE_LEVELS)[number];
 
 export interface Language {

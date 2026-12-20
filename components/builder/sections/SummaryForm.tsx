@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { AiActions } from "@/components/ai/AiControls";
 import { Button } from "@/components/ui/Button";
 import { FieldGroup, TextArea } from "@/components/ui/Field";
-import { AI_BACKOFF_MS, AI_LIMITED_UNTIL_KEY, AI_MESSAGES, AiLimitError, optimizeSummary } from "@/lib/ai";
+import { AI_MESSAGES, AiLimitError, optimizeSummary } from "@/lib/ai";
+import { ensureAiSource } from "@/lib/aiSource";
 import { SUMMARY_COPY } from "@/lib/persona";
 import { useBuilderStore } from "@/lib/store";
 import { showToast } from "@/lib/toast";
+import { useAiAvailable } from "@/lib/useAiAvailable";
 import { useTouchedFields } from "@/lib/useTouchedFields";
 import { MAX_SUMMARY_LENGTH, validateSummary } from "@/lib/validation";
 import { SectionFormHeader } from "./SectionFormHeader";
@@ -19,26 +22,18 @@ export function SummaryForm() {
   const skipped = status === "skipped";
   const { touch, errorFor } = useTouchedFields();
   const error = errorFor("summary", validateSummary(summary).message);
-  const [aiAvailable, setAiAvailable] = useState(true);
+  const { available: aiAvailable, markLimited } = useAiAvailable();
   const [optimizing, setOptimizing] = useState(false);
-
-  useEffect(() => {
-    const until = Number(localStorage.getItem(AI_LIMITED_UNTIL_KEY) ?? 0);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAiAvailable(Date.now() >= until);
-  }, []);
 
   async function handleOptimize() {
     const text = summary.trim();
     if (!text) return;
+    if (!(await ensureAiSource())) return;
     setOptimizing(true);
     try {
       setSummary(await optimizeSummary(text));
     } catch (err) {
-      if (err instanceof AiLimitError) {
-        localStorage.setItem(AI_LIMITED_UNTIL_KEY, String(Date.now() + AI_BACKOFF_MS));
-        setAiAvailable(false);
-      }
+      if (err instanceof AiLimitError) markLimited();
       showToast(err instanceof Error ? err.message : AI_MESSAGES.unavailable);
     } finally {
       setOptimizing(false);
@@ -69,18 +64,11 @@ export function SummaryForm() {
             invalid={Boolean(error)}
           />
         </FieldGroup>
-        {aiAvailable && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="self-start"
-            disabled={optimizing || !summary.trim()}
-            onClick={handleOptimize}
-          >
+        <AiActions available={aiAvailable}>
+          <Button type="button" variant="secondary" size="sm" disabled={optimizing || !summary.trim()} onClick={handleOptimize}>
             {optimizing ? "Optimizing…" : "✨ Make ATS-friendly"}
           </Button>
-        )}
+        </AiActions>
         </>
       )}
     </div>

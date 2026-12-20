@@ -200,8 +200,8 @@ interface BuilderState {
   reorderSection: (key: SectionKey, toIndex: number) => void;
 
   loadFromData: (data: ResumeData) => void;
-  /** Replaces draft content with a parsed resume. Empty sections are skipped
-   * so Next can walk past them; a photo already in the store is kept. */
+  /** Replaces the draft with a parsed resume, like starting a new one: the
+   * old draft's photo goes too (a file never carries one we can read). */
   applyImportedResume: (imported: ImportedResume) => void;
   resetStore: () => void;
   getResumeData: () => ResumeData;
@@ -509,13 +509,13 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
     }),
 
   applyImportedResume: (imported) =>
-    set((state) => {
+    set(() => {
       // Every section stays on: one the file didn't have is left empty and
       // ready to fill in rather than switched off (the switch is still one
       // tap away for anything that doesn't belong).
-      const sectionStatus: Record<string, SectionStatus> = {
-        photo: state.photo ? (state.sectionStatus.photo === "skipped" ? "skipped" : "complete") : "not_started",
-      };
+      // The previous draft's photo belongs to that draft: "Replace and
+      // import" must not carry it onto someone else's resume.
+      const sectionStatus: Record<string, SectionStatus> = { photo: "not_started" };
       for (const key of CONTENT_KEYS) {
         sectionStatus[key] = hasSectionContent(key, imported.sections)
           ? deriveStatus(key, imported.sections)
@@ -524,6 +524,7 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
       const skillGroups = sanitizeSkillGroups(imported.skillGroups);
       return {
         basicInfo: imported.basicInfo,
+        photo: null,
         sections: imported.sections,
         skillsLayout: skillGroups.length > 0 ? "grouped" : "list",
         skillGroups,

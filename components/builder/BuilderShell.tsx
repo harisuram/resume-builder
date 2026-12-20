@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { requestedTemplateId } from "@/components/templates/shared/theme";
 import { ADSENSE_SLOTS } from "@/lib/ads";
-import { persistCurrentResume } from "@/lib/persistResume";
+import { chooseResumeTemplate, persistCurrentResume } from "@/lib/persistResume";
 import { detectCountry, dialCodeForCountry } from "@/lib/geo";
 import { hasSavedResumeData, loadResumeData } from "@/lib/storage";
 import {
@@ -21,6 +21,7 @@ import { showToast } from "@/lib/toast";
 import { getSectionMeta } from "@/lib/persona";
 import type { BasicInfo, SectionKey, SectionStatus } from "@/lib/types";
 import { ToastHost } from "@/components/ui/Toast";
+import { AiSourceHost } from "@/components/ai/AiControls";
 import { BasicInfoForm } from "./sections/BasicInfoForm";
 import { CertificationsForm } from "./sections/CertificationsForm";
 import { EducationForm } from "./sections/EducationForm";
@@ -181,7 +182,6 @@ export function BuilderShell() {
   const clearBasicInfo = useBuilderStore((s) => s.clearBasicInfo);
   const sectionOrder = useBuilderStore((s) => s.sectionOrder);
   const templateId = useBuilderStore((s) => s.templateId);
-  const setTemplateId = useBuilderStore((s) => s.setTemplateId);
   const [activeKey, setActiveKey] = useState<NavKey>("basicInfo");
   const [stepDir, setStepDir] = useState<1 | -1>(1);
   const [animateStep, setAnimateStep] = useState(false);
@@ -506,7 +506,7 @@ export function BuilderShell() {
             {/* Desktop only: every template as a thumbnail, so picking a look
                 doesn't need the dropdown (which stays on mobile). */}
             <aside className="no-print hidden min-h-0 border-l border-[var(--color-border)] bg-[color-mix(in_srgb,var(--color-ink)_3.5%,var(--color-paper))] px-3 pt-5 md:flex md:w-[260px] md:shrink-0 md:flex-col xl:w-[400px]">
-              <TemplateRail value={templateId} onChange={setTemplateId} />
+              <TemplateRail value={templateId} onChange={chooseResumeTemplate} />
             </aside>
             </div>
           ) : (
@@ -590,6 +590,7 @@ export function BuilderShell() {
         </div>
 
         <ToastHost />
+        <AiSourceHost />
       </div>
       <MobileSectionMenu
         warm={menuWarm}

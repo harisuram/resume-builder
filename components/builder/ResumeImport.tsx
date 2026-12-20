@@ -411,6 +411,12 @@ export function ResumeImportResult({
           <p className="mt-1.5 text-[12.5px] leading-snug text-[var(--color-ink-soft)]">
             Tap a section to check it. Sections the file didn’t have are still on, empty and ready to fill in.
           </p>
+          {result.reworded?.length ? (
+            <p className="mt-1.5 text-[12.5px] font-medium leading-snug text-[var(--color-ink)]" data-import-reworded>
+              Check {result.reworded.map((key) => resolvedHeadingLabel(key)).join(" and ")}: some points may be
+              worded differently from your file.
+            </p>
+          ) : null}
           {result.filled.length > 0 ? (
             <ul className="mt-3 flex flex-wrap gap-1.5">
               {result.filled.map((key) => {

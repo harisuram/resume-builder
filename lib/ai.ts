@@ -1,3 +1,7 @@
+import { aiOptions } from "./aiConfig";
+import { currentOwnKey, type OwnKeySettings } from "./aiSource";
+import type { CoverLetterInput } from "./aiTasks";
+
 /** Why a rewrite failed. The server sends one of these as `code`; the
  * browser adds `offline` and `throttled` from what it sees itself. */
 export type AiErrorCode =
@@ -11,7 +15,12 @@ export type AiErrorCode =
   | "too_long"
   | "malformed"
   | "throttled"
-  | "quota";
+  | "quota"
+  | "key_missing"
+  | "key_invalid"
+  | "key_limit"
+  | "key_model"
+  | "refused";
 
 /** What the toast says for each failure: what happened and what to do next.
  * Every one that leaves the text alone says so, since the rewrite replaces
@@ -28,6 +37,12 @@ export const AI_MESSAGES: Record<AiErrorCode, string> = {
   malformed: "The AI sent back a rewrite it couldn't use. Try again. Your text wasn't changed.",
   throttled: "You're rewriting quickly. Wait a minute, then try again. Your text wasn't changed.",
   quota: "The free AI rewrite limit is used up. Try another writing tool, or polish this section yourself.",
+  key_missing: "Add your AI key in AI settings first. Your text wasn't changed.",
+  key_invalid: "Your AI key wasn't accepted. Check it in AI settings. Your text wasn't changed.",
+  key_limit:
+    "Your AI provider's limit or credit ran out. Check your account with them, or switch to free AI in AI settings. Your text wasn't changed.",
+  key_model: "Your AI provider doesn't offer that model on your account. Pick another in AI settings. Your text wasn't changed.",
+  refused: "Your AI provider declined to rewrite this. Your text wasn't changed.",
 };
 
 /** A rewrite that failed, with the reason callers can branch on. */
@@ -35,6 +50,9 @@ export class AiError extends Error {
   constructor(
     message: string,
     readonly code: AiErrorCode,
+    /** True when it came from the person's own key, so it's theirs to fix
+     * and must never fall back to the free chain's handling. */
+    readonly ownKey = false,
   ) {
     super(message);
     this.name = "AiError";
@@ -50,10 +68,7 @@ export class AiLimitError extends AiError {
   }
 }
 
-/** Once the shared free quota is hit, hide the ATS button for a while.
- * Same key for experience, summary, and projects so one 429 backs off all. */
-export const AI_LIMITED_UNTIL_KEY = "ai-optimize-limited-until";
-export const AI_BACKOFF_MS = 4 * 60 * 60 * 1000;
+export { AI_BACKOFF_MS, AI_LIMITED_UNTIL_KEY } from "./aiSource";
 
 /** Shown when Groq's shared free quota refuses another rewrite. */
 export const AI_LIMIT_MESSAGE = AI_MESSAGES.quota;
@@ -70,12 +85,7 @@ export interface OptimizeProjectInput {
   technologies?: string[];
 }
 
-export interface EnhanceLetterInput {
-  section: string;
-  text: string;
-  position?: string;
-  company?: string;
-}
+export type EnhanceLetterInput = CoverLetterInput;
 
 const isAiErrorCode = (value: unknown): value is AiErrorCode =>
   typeof value === "string" && Object.hasOwn(AI_MESSAGES, value);
@@ -97,6 +107,15 @@ export function aiNetworkError(): AiError {
   return new AiError(AI_MESSAGES[offline ? "offline" : "unreachable"], offline ? "offline" : "unreachable");
 }
 
+/** The person's own key for this request, or null when the free chain
+ * answers. A chosen key that this visit doesn't have can't run anything. */
+export function ownKeyForRequest(): OwnKeySettings | null {
+  const own = currentOwnKey();
+  if (!own) return null;
+  if (!own.ready) throw new AiError(AI_MESSAGES.key_missing, "key_missing", true);
+  return own;
+}
+
 async function postOptimize(body: unknown): Promise<Record<string, unknown>> {
   let res: Response;
   try {
@@ -112,60 +131,47 @@ async function postOptimize(body: unknown): Promise<Record<string, unknown>> {
   return (await res.json()) as Record<string, unknown>;
 }
 
-/** Rewrites one experience entry's bullets for ATS-friendliness via the
- * server-side Groq proxy at /api/optimize (a Cloudflare Worker — the API
- * key never reaches the browser). */
-export async function optimizeExperienceBullets({ role, company, bullets }: OptimizeBulletsInput): Promise<string[]> {
-  const body = await postOptimize({ role, company, bullets });
-  if (!Array.isArray(body.bullets) || body.bullets.some((b) => typeof b !== "string")) {
-    throw new AiError(AI_MESSAGES.malformed, "malformed");
-  }
-  return body.bullets as string[];
+const isText = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
+const isBullets = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.length > 0 && value.every((b) => typeof b === "string");
+
+/** Sends one rewrite request: to the person's own provider when they chose a
+ * key (checked and prompted in the browser, loaded only then), otherwise to
+ * the free chain at /api/optimize. Both get the same body and rules. */
+async function runAi<T>(body: { kind?: string } & Record<string, unknown>, field: string, isValid: (value: unknown) => value is T): Promise<T> {
+  if (aiOptions().length === 0) throw new AiError(AI_MESSAGES.not_configured, "not_configured");
+  const own = ownKeyForRequest();
+  const answer = own
+    ? await (await import("./ownKeyAi")).runOwnKeyRequest(body, own)
+    : (await postOptimize(body))[field];
+  if (!isValid(answer)) throw new AiError(AI_MESSAGES.malformed, "malformed", Boolean(own));
+  return answer;
+}
+
+/** Rewrites one experience entry's bullets for ATS-friendliness. */
+export function optimizeExperienceBullets({ role, company, bullets }: OptimizeBulletsInput): Promise<string[]> {
+  return runAi({ role, company, bullets }, "bullets", isBullets);
 }
 
 /** Asks the AI for up to 20 bullet ideas for a role. Nothing the user wrote is
  * sent or changed; they pick which ones to add. */
-export async function suggestExperienceBullets({ role, company }: { role: string; company?: string }): Promise<string[]> {
-  const body = await postOptimize({ kind: "suggest", role, company });
-  if (
-    !Array.isArray(body.bullets) ||
-    body.bullets.length === 0 ||
-    body.bullets.some((b) => typeof b !== "string")
-  ) {
-    throw new AiError(AI_MESSAGES.malformed, "malformed");
-  }
-  return body.bullets as string[];
+export function suggestExperienceBullets({ role, company }: { role: string; company?: string }): Promise<string[]> {
+  return runAi({ kind: "suggest", role, company }, "bullets", isBullets);
 }
 
 /** Rewrites the professional summary the same way as experience bullets. */
-export async function optimizeSummary(summary: string): Promise<string> {
-  const body = await postOptimize({ kind: "summary", summary });
-  if (typeof body.summary !== "string" || !body.summary.trim()) {
-    throw new AiError(AI_MESSAGES.malformed, "malformed");
-  }
-  return body.summary;
+export function optimizeSummary(summary: string): Promise<string> {
+  return runAi({ kind: "summary", summary }, "summary", isText);
 }
 
 /** Rewrites one project's description the same way as the summary. */
-export async function optimizeProjectDescription({
-  name,
-  description,
-  technologies = [],
-}: OptimizeProjectInput): Promise<string> {
-  const body = await postOptimize({ kind: "project", name, description, technologies });
-  if (typeof body.description !== "string" || !body.description.trim()) {
-    throw new AiError(AI_MESSAGES.malformed, "malformed");
-  }
-  return body.description;
+export function optimizeProjectDescription({ name, description, technologies = [] }: OptimizeProjectInput): Promise<string> {
+  return runAi({ kind: "project", name, description, technologies }, "description", isText);
 }
 
 /** Rewrites one cover letter paragraph the same way as the summary, keeping
  * the first-person voice a letter needs. `section` says what the paragraph is
  * for; `position` and `company` give the AI context without inventing any. */
-export async function enhanceCoverLetterParagraph(input: EnhanceLetterInput): Promise<string> {
-  const body = await postOptimize({ kind: "coverLetter", ...input });
-  if (typeof body.text !== "string" || !body.text.trim()) {
-    throw new AiError(AI_MESSAGES.malformed, "malformed");
-  }
-  return body.text;
+export function enhanceCoverLetterParagraph(input: EnhanceLetterInput): Promise<string> {
+  return runAi({ kind: "coverLetter", ...input }, "text", isText);
 }

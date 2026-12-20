@@ -23,7 +23,8 @@ export default function PrivacyPage() {
             "Your resume draft is saved in your own browser, on your own device. It is not uploaded to a server I run.",
             "The site shows ads from Google AdSense. Google may use cookies to serve and measure those ads.",
             "Ahrefs Web Analytics counts page visits without cookies, so I can see which pages people use. It never receives your resume.",
-            "Two optional features — importing an existing resume and the “Make ATS-friendly” rewrite — send text to an AI service to do their job. Nothing is sent unless you use them.",
+            "The optional AI features — importing an existing resume, “Make ATS-friendly”, “Suggest points”, and “Enhance with AI” on a cover letter — send text to an AI service to do their job. Nothing is sent unless you use them.",
+            "You can use the site’s free AI, or your own AI provider’s API key. With your own key, your text and key go straight from your browser to that provider, not through my server.",
             "I don’t sell personal information, and I have none to sell: I don’t keep copies of resumes.",
           ]}
         />
@@ -38,7 +39,10 @@ export default function PrivacyPage() {
             "Your resume draft, saved when you click Save & Next or Skip, import a file, or download a PDF.",
             "Your light or dark theme choice.",
             "Whether you’ve already dismissed the builder’s quick tour, so it doesn’t keep reappearing.",
-            "A short timer if the AI rewrite is temporarily busy, so the button can tell you when to try again.",
+            "A short timer if the free AI limit is used up, so the AI buttons can step aside until it resets.",
+            "Which AI you chose — free AI or your own key — and, for your own key, the provider and model.",
+            "Your own API key, only if you tick “Remember my key on this device”. Otherwise it’s kept in memory and forgotten when you close the tab.",
+            "AI-suggested points for job titles you’ve asked about, so they show again without a new request.",
             "The two-letter code of the country you’re visiting from (for example “IN”), used to pre-select your phone dial code and the grading system for your education. It’s looked up once, and you can change both in the builder.",
           ]}
         />
@@ -49,20 +53,36 @@ export default function PrivacyPage() {
           of anything you want to keep.
         </Body>
 
-        <SectionHeading>Resume import and the AI rewrite</SectionHeading>
+        <SectionHeading>Resume import and the AI features</SectionHeading>
         <Body>
-          When you import a resume, the file is opened and read inside your browser. The plain text taken from it is
-          then sent to the site’s server so it can be sorted into the right sections. If you click “Make ATS-friendly”
-          on your summary, an experience entry, or a project, the text of that one item (for example, a job’s title,
-          company, and bullet points) is sent the same way so it can be rewritten.
+          When you import a resume, the file is opened and read inside your browser. If the builder can read every
+          section on its own, nothing is sent anywhere. Otherwise the plain text taken from it is sent to an AI service
+          so it can be sorted into the right sections. If you click “Make ATS-friendly” on your summary, an experience
+          entry, or a project, or “Enhance with AI” on a cover letter paragraph, the text of that one item (for example,
+          a job’s title, company, and bullet points) is sent so it can be rewritten. “Suggest points” sends only the job
+          title and company.
         </Body>
         <Body>
-          In both cases the server passes the text to{" "}
-          <TextLink href="https://groq.com/privacy-policy/">Groq</TextLink>, an AI provider, gets the result back, and
-          returns it to your browser. The server does not save the text, and its error logs record only error codes,
-          not what you sent. Groq processes the request under its own privacy policy. If you’d rather none of your
-          resume text leaves your device, don’t use these two features — everything else works without them, and
-          import even has a basic offline fallback.
+          With the site’s free AI, the text goes to the site’s server, which passes it to{" "}
+          <TextLink href="https://groq.com/privacy-policy/">Groq</TextLink>, an AI provider. When Groq’s free
+          allowance is used up, the server passes it to{" "}
+          <TextLink href="https://legal.mistral.ai/terms/privacy-policy/">Mistral AI</TextLink> instead. The server
+          returns the result to your browser and doesn’t write the text anywhere. To avoid asking the AI the same thing
+          twice, it keeps a rewrite and its answer in memory for up to 30 minutes, then forgets them; imported resumes
+          are never kept. Its error logs record only error codes, not what you sent. Each provider processes the
+          request under its own privacy policy.
+        </Body>
+        <Body>
+          If you choose to use your own API key (from OpenAI, Anthropic, Groq, Mistral, or OpenRouter), your browser
+          sends the text and your key straight to that provider. Neither reaches my server, and the provider’s own
+          privacy policy and charges apply. Treat the key like a password: anyone who has it can spend your credit.
+          A key you ask the site to remember is stored in this site’s storage in your browser, where other scripts on
+          the page, such as ads, could in principle read it, so leave that off on shared computers and set a spending
+          limit with your provider.
+        </Body>
+        <Body>
+          If you’d rather none of your resume text leaves your device, don’t use the AI features — everything else
+          works without them, and import has a basic offline reader.
         </Body>
 
         <SectionHeading>Advertising and cookies</SectionHeading>
@@ -106,8 +126,8 @@ export default function PrivacyPage() {
         <Body>
           The site is hosted on Cloudflare. Like any web host, Cloudflare handles your IP address and basic request
           details (the page requested, the time, your browser type) to deliver pages and protect the site from abuse.
-          The AI features also use your IP address, briefly and in memory only, to limit how many requests one visitor
-          can make per minute. When you first open the builder, it asks the site’s server which country your
+          The site’s free AI also uses your IP address, briefly and in memory only, to limit how many requests one
+          visitor can make per minute. When you first open the builder, it asks the site’s server which country your
           request came from. Cloudflare works this out from your IP address; only the country code is sent back to
           your browser, and nothing about it is stored on the server. I can see basic request logs — which page or feature was requested and whether it
           worked — to fix problems. I don’t use them to identify anyone.

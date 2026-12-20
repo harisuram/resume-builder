@@ -8,5 +8,14 @@
 # Do not put the key in wrangler.jsonc.
 GROQ_API_KEY=
 
+# Optional — wrangler.jsonc defaults this to "groq,mistral". Free providers to
+# try, in order; "" turns free AI off. See lib/aiConfig.ts.
+AI_PROVIDERS=
+
 # Optional — wrangler.jsonc already defaults this. Override here for local wrangler dev.
 GROQ_MODEL=
+
+# Optional free fallback after Groq (no card needed on the Experiment plan).
+# In production: npx wrangler secret put MISTRAL_API_KEY
+MISTRAL_API_KEY=
+MISTRAL_MODEL=

@@ -1,16 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { AiLimitNotice, AiSettingsLink } from "@/components/ai/AiControls";
 import { Button } from "@/components/ui/Button";
 import { DeleteIconButton } from "@/components/ui/DeleteIconButton";
 import { FieldGroup, TextInput } from "@/components/ui/Field";
 import { SuggestInput } from "@/components/ui/SuggestInput";
-import { AI_BACKOFF_MS, AI_LIMITED_UNTIL_KEY, AI_MESSAGES, AiLimitError, optimizeExperienceBullets } from "@/lib/ai";
+import { AI_MESSAGES, AiLimitError, optimizeExperienceBullets } from "@/lib/ai";
+import { ensureAiSource } from "@/lib/aiSource";
 import { ROLE_CATALOG } from "@/lib/catalogs";
 import { isCurrentExperience, PRESENT_LABEL } from "@/lib/date";
 import { useBuilderStore } from "@/lib/store";
 import { showToast } from "@/lib/toast";
 import type { Experience } from "@/lib/types";
+import { useAiAvailable } from "@/lib/useAiAvailable";
 import { useTouchedFields } from "@/lib/useTouchedFields";
 import { getExperienceErrors, MAX_BULLET_LENGTH, MAX_FIELD_LENGTH } from "@/lib/validation";
 import { BulletSuggestionsModal } from "./BulletSuggestionsModal";
@@ -19,6 +22,7 @@ import { CopyBulletsButton } from "./CopyBulletsButton";
 import { ItemCard, useFocusNewIndex } from "./ItemCard";
 import { SectionFormHeader } from "./SectionFormHeader";
 import { SkippedNotice } from "./SkippedNotice";
+import { MonthInput } from "@/components/ui/MonthInput";
 
 const EMPTY: Experience = { company: "", role: "", startDate: "", current: false, bullets: [""] };
 
@@ -37,20 +41,16 @@ export function ExperienceForm({
   const updateListItem = useBuilderStore((s) => s.updateListItem);
   const removeListItem = useBuilderStore((s) => s.removeListItem);
   const { focusIndex, focusNew } = useFocusNewIndex();
-  const [aiAvailable, setAiAvailable] = useState(true);
+  const { available: aiAvailable, markLimited: markAiLimited } = useAiAvailable();
   const [optimizingIndex, setOptimizingIndex] = useState<number | null>(null);
   const [suggestIndex, setSuggestIndex] = useState<number | null>(null);
+  /** Built-in points only, because the AI choice was cancelled. */
+  const [suggestLibraryOnly, setSuggestLibraryOnly] = useState(false);
   /** Which bullet row to focus after "+ Add bullet" (entry index + bullet index). */
   const [focusBullet, setFocusBullet] = useState<{ entry: number; bullet: number } | null>(null);
   const { touch, errorFor } = useTouchedFields();
 
   const skipped = status === "skipped";
-
-  useEffect(() => {
-    const until = Number(localStorage.getItem(AI_LIMITED_UNTIL_KEY) ?? 0);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAiAvailable(Date.now() >= until);
-  }, []);
 
   function setBullets(index: number, bullets: string[]) {
     updateListItem(sectionKey, index, { bullets });
@@ -68,25 +68,18 @@ export function ExperienceForm({
     setBullets(index, next);
   }
 
-  const markAiLimited = useCallback(() => {
-    localStorage.setItem(AI_LIMITED_UNTIL_KEY, String(Date.now() + AI_BACKOFF_MS));
-    setAiAvailable(false);
-  }, []);
-
   const closeSuggestions = useCallback(() => setSuggestIndex(null), []);
 
   async function handleOptimize(index: number, exp: Experience) {
     const bullets = exp.bullets.map((b) => b.trim()).filter(Boolean);
     if (bullets.length === 0) return;
+    if (!(await ensureAiSource())) return;
     setOptimizingIndex(index);
     try {
       const optimized = await optimizeExperienceBullets({ role: exp.role, company: exp.company, bullets });
       setBullets(index, optimized);
     } catch (err) {
-      if (err instanceof AiLimitError) {
-        localStorage.setItem(AI_LIMITED_UNTIL_KEY, String(Date.now() + AI_BACKOFF_MS));
-        setAiAvailable(false);
-      }
+      if (err instanceof AiLimitError) markAiLimited();
       showToast(err instanceof Error ? err.message : AI_MESSAGES.unavailable);
     } finally {
       setOptimizingIndex(null);
@@ -136,15 +129,24 @@ export function ExperienceForm({
                   suggestionLabel="Suggested roles"
                 />
               </FieldGroup>
+              <div className="sm:col-span-2">
+                <FieldGroup label="Location (optional)" htmlFor={`${sectionKey}-${i}-location`}>
+                  <TextInput
+                    id={`${sectionKey}-${i}-location`}
+                    value={exp.location ?? ""}
+                    onChange={(e) => updateListItem(sectionKey, i, { location: e.target.value || undefined })}
+                    placeholder="Bengaluru, India"
+                    maxLength={MAX_FIELD_LENGTH}
+                  />
+                </FieldGroup>
+              </div>
               <div className="grid grid-cols-1 items-start gap-x-3 gap-y-2 sm:col-span-2 md:grid-cols-2">
                 <FieldGroup label="Start date" htmlFor={`${sectionKey}-${i}-start`}>
-                  <TextInput
+                  <MonthInput
                     id={`${sectionKey}-${i}-start`}
-                    type="month"
                     value={exp.startDate}
                     className="w-full min-w-0 md:min-w-[14rem]"
-                    onChange={(e) => {
-                      const startDate = e.target.value;
+                    onValueChange={(startDate) => {
                       updateListItem(
                         sectionKey,
                         i,
@@ -188,14 +190,13 @@ export function ExperienceForm({
                   {present ? (
                     <TextInput id={`${sectionKey}-${i}-end`} value={PRESENT_LABEL} readOnly className="w-full min-w-0 md:min-w-[14rem]" />
                   ) : (
-                    <TextInput
+                    <MonthInput
                       id={`${sectionKey}-${i}-end`}
-                      type="month"
                       value={exp.endDate ?? ""}
                       disabled={!hasStart}
                       className="w-full min-w-0 md:min-w-[14rem]"
-                      onChange={(e) =>
-                        updateListItem(sectionKey, i, { endDate: e.target.value || undefined, current: false })
+                      onValueChange={(endDate) =>
+                        updateListItem(sectionKey, i, { endDate: endDate || undefined, current: false })
                       }
                       onBlur={touch(`${i}.endDate`)}
                       invalid={Boolean(endError)}
@@ -264,22 +265,30 @@ export function ExperienceForm({
                   size="sm"
                   disabled={!exp.role.trim()}
                   title={exp.role.trim() ? undefined : "Enter a role or title first"}
-                  onClick={() => setSuggestIndex(i)}
+                  onClick={async () => {
+                    // Built-in points need no AI, so the modal opens either way.
+                    setSuggestLibraryOnly(!(await ensureAiSource()));
+                    setSuggestIndex(i);
+                  }}
                 >
                   ✨ Suggest points
                 </Button>
                 {aiAvailable && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={optimizingIndex === i || exp.bullets.every((b) => !b.trim())}
-                    onClick={() => handleOptimize(i, exp)}
-                  >
-                    {optimizingIndex === i ? "Optimizing…" : "✨ Make ATS-friendly"}
-                  </Button>
+                  <>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={optimizingIndex === i || exp.bullets.every((b) => !b.trim())}
+                      onClick={() => handleOptimize(i, exp)}
+                    >
+                      {optimizingIndex === i ? "Optimizing…" : "✨ Make ATS-friendly"}
+                    </Button>
+                    <AiSettingsLink />
+                  </>
                 )}
               </div>
+              {!aiAvailable && <AiLimitNotice />}
             </div>
           </ItemCard>
           );
@@ -303,7 +312,7 @@ export function ExperienceForm({
           role={items[suggestIndex].role.trim()}
           company={items[suggestIndex].company.trim()}
           bullets={items[suggestIndex].bullets}
-          aiAvailable={aiAvailable}
+          aiAvailable={aiAvailable && !suggestLibraryOnly}
           onAdd={(bullet) => addSuggestedBullet(suggestIndex, bullet)}
           onAiLimited={markAiLimited}
           onClose={closeSuggestions}

@@ -6,7 +6,13 @@ import { AdSlot } from "@/components/ads/AdSlot";
 import { Button } from "@/components/ui/Button";
 import { FieldGroup, TextInput } from "@/components/ui/Field";
 import { AnimatedDownloadIcon, CheckIcon, SpinnerIcon } from "@/components/builder/AnimatedIcons";
-import { DOWNLOADED_HOLD_MS, saveBlob, slugifyName } from "@/components/builder/sections/ExportSection";
+import {
+  DOWNLOADED_HOLD_MS,
+  pdfFileName,
+  saveBlob,
+  slugifyName,
+  templateFileSuffix,
+} from "@/components/builder/sections/ExportSection";
 import { ADSENSE_SLOTS } from "@/lib/ads";
 import { persistCurrentLetter, useCoverLetterStore } from "@/lib/coverLetterStore";
 import { persistCurrentResume } from "@/lib/persistResume";
@@ -14,7 +20,7 @@ import { useBuilderStore } from "@/lib/store";
 import { showToast } from "@/lib/toast";
 import { CoverLetterPreviewPane } from "./CoverLetterPreviewPane";
 import { letterDownloadBlockedReason } from "./steps";
-import { useLetterPdf } from "./useLetterPdf";
+import { useLetterPdf, useLetterTemplate } from "./useLetterPdf";
 
 function defaultFileName(name: string): string {
   const person = slugifyName(name, "");
@@ -28,6 +34,7 @@ export function CoverLetterExport() {
   // The preview below draws this render and the download saves the same
   // bytes, exactly as on the resume's download step.
   const pdf = useLetterPdf(true);
+  const { templateId } = useLetterTemplate();
   const [phase, setPhase] = useState<"idle" | "building" | "done">("idle");
   const resetTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(resetTimer.current), []);
@@ -38,7 +45,7 @@ export function CoverLetterExport() {
     window.clearTimeout(resetTimer.current);
     setPhase("building");
     try {
-      saveBlob(await pdf.latestBlob(), `${slugifyName(fileBaseName, "cover_letter")}.pdf`);
+      saveBlob(await pdf.latestBlob(), pdfFileName(fileBaseName, templateId, "cover_letter"));
       setPhase("done");
       resetTimer.current = window.setTimeout(() => setPhase("idle"), DOWNLOADED_HOLD_MS);
     } catch {
@@ -77,7 +84,9 @@ export function CoverLetterExport() {
               className="w-full min-w-0 sm:max-w-[260px]"
               aria-label="File name"
             />
-            <span className="text-[12px] text-[var(--color-ink-faint)]">.pdf</span>
+            <span className="shrink-0 text-[12px] text-[var(--color-ink-faint)]">
+              {templateFileSuffix(fileBaseName, templateId, "cover_letter")}
+            </span>
           </div>
         </FieldGroup>
 

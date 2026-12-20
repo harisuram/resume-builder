@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LetterContent } from "@/lib/coverLetter";
+import { printableResume } from "@/lib/printable";
 import type { ResumeData } from "@/lib/types";
 
 /** `templateId` is the template `blob` was rendered with, so a preview can
@@ -39,7 +40,9 @@ export function useResumePdf(
   debounceMs = PDF_RENDER_DEBOUNCE_MS,
   letter?: LetterContent,
 ) {
-  const input = useMemo<PdfInput>(() => ({ data, letter }), [data, letter]);
+  // What the form marks invalid (a broken email, a backwards date range)
+  // stays off the page — the preview and the download both render this.
+  const input = useMemo<PdfInput>(() => ({ data: printableResume(data), letter }), [data, letter]);
   const [state, setState] = useState<ResumePdfState>({ status: "idle", blob: null, templateId: null, error: null });
   // Each render is tagged with the data it was made from. Only the newest
   // one may publish, so a slow render finishing after a faster, newer one

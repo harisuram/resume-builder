@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { DeleteIconButton } from "@/components/ui/DeleteIconButton";
 import { FieldGroup, TextArea, TextInput } from "@/components/ui/Field";
 import { SectionFormHeader } from "@/components/builder/sections/SectionFormHeader";
 import { BasicInfoForm } from "@/components/builder/sections/BasicInfoForm";
-import { AI_BACKOFF_MS, AI_LIMITED_UNTIL_KEY, AI_MESSAGES, AiLimitError, enhanceCoverLetterParagraph } from "@/lib/ai";
+import { AiActions } from "@/components/ai/AiControls";
+import { AI_MESSAGES, AiLimitError, enhanceCoverLetterParagraph } from "@/lib/ai";
+import { ensureAiSource } from "@/lib/aiSource";
+import { useAiAvailable } from "@/lib/useAiAvailable";
 import {
   DEFAULT_GREETING,
   greetingFor,
@@ -232,27 +235,17 @@ export function GreetingForm() {
 
 /* -------------------------------------------------------------------- AI */
 
-function useAiAvailable() {
-  const [available, setAvailable] = useState(true);
-  useEffect(() => {
-    const until = Number(localStorage.getItem(AI_LIMITED_UNTIL_KEY) ?? 0);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAvailable(Date.now() >= until);
-  }, []);
-  return [available, setAvailable] as const;
-}
-
 /** The resume builder's AI rewrite button, for one letter paragraph. */
 function EnhanceButton({ section, text, onResult }: { section: string; text: string; onResult: (text: string) => void }) {
   const position = useCoverLetterStore((s) => s.letter.position);
   const company = useCoverLetterStore((s) => s.letter.company);
-  const [available, setAvailable] = useAiAvailable();
+  const { available, markLimited } = useAiAvailable();
   const [working, setWorking] = useState(false);
-  if (!available) return null;
 
   async function enhance() {
     const trimmed = text.trim();
     if (!trimmed) return;
+    if (!(await ensureAiSource())) return;
     setWorking(true);
     try {
       onResult(
@@ -264,10 +257,7 @@ function EnhanceButton({ section, text, onResult }: { section: string; text: str
         }),
       );
     } catch (err) {
-      if (err instanceof AiLimitError) {
-        localStorage.setItem(AI_LIMITED_UNTIL_KEY, String(Date.now() + AI_BACKOFF_MS));
-        setAvailable(false);
-      }
+      if (err instanceof AiLimitError) markLimited();
       showToast(err instanceof Error ? err.message : AI_MESSAGES.unavailable);
     } finally {
       setWorking(false);
@@ -275,16 +265,11 @@ function EnhanceButton({ section, text, onResult }: { section: string; text: str
   }
 
   return (
-    <Button
-      type="button"
-      variant="secondary"
-      size="sm"
-      className="self-start"
-      disabled={working || !text.trim()}
-      onClick={enhance}
-    >
-      {working ? "Enhancing…" : "✨ Enhance with AI"}
-    </Button>
+    <AiActions available={available}>
+      <Button type="button" variant="secondary" size="sm" disabled={working || !text.trim()} onClick={enhance}>
+        {working ? "Enhancing…" : "✨ Enhance with AI"}
+      </Button>
+    </AiActions>
   );
 }
 

@@ -28,6 +28,10 @@
   "vars": {
     // Non-secret. Override in the dashboard if you pick a different Groq model.
     // GROQ_API_KEY is a secret: `npx wrangler secret put GROQ_API_KEY`
+    // MISTRAL_API_KEY (optional free fallback) is too: `npx wrangler secret put MISTRAL_API_KEY`
     "GROQ_MODEL": "openai/gpt-oss-120b",
+    // Which free providers run, in order: "groq,mistral", "mistral,groq",
+    // "groq", "mistral", or "" to turn free AI off. Read on every request.
+    "AI_PROVIDERS": "groq,mistral",
   },
 }

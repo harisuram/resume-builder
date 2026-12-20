@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/Button";
-import { FieldGroup, TextInput } from "@/components/ui/Field";
+import { FieldGroup } from "@/components/ui/Field";
 import { SuggestInput } from "@/components/ui/SuggestInput";
 import { CERTIFICATION_CATALOG, CERTIFICATION_ISSUER_CATALOG } from "@/lib/catalogs";
 import { useBuilderStore } from "@/lib/store";
@@ -11,6 +11,7 @@ import { getCertificationErrors, MAX_FIELD_LENGTH } from "@/lib/validation";
 import { ItemCard, useFocusNewIndex } from "./ItemCard";
 import { SectionFormHeader } from "./SectionFormHeader";
 import { SkippedNotice } from "./SkippedNotice";
+import { MonthInput } from "@/components/ui/MonthInput";
 
 const EMPTY: Certification = { name: "", issuer: "", date: "" };
 
@@ -67,11 +68,10 @@ export function CertificationsForm() {
                 />
               </FieldGroup>
               <FieldGroup label="Date" htmlFor={`cert-${i}-date`}>
-                <TextInput
+                <MonthInput
                   id={`cert-${i}-date`}
-                  type="month"
                   value={cert.date}
-                  onChange={(e) => updateListItem("certifications", i, { date: e.target.value })}
+                  onValueChange={(date) => updateListItem("certifications", i, { date })}
                 />
               </FieldGroup>
             </div>

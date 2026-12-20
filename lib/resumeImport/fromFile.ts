@@ -1,8 +1,17 @@
-import { AI_BACKOFF_MS, AI_LIMITED_UNTIL_KEY, AI_LIMIT_MESSAGE, AiLimitError, aiErrorFromResponse } from "../ai";
+import { AI_LIMIT_MESSAGE, AiError, AiLimitError, aiErrorFromResponse, ownKeyForRequest } from "../ai";
+import { aiOptions } from "../aiConfig";
+import { isAiLimited, markAiLimited } from "../aiSource";
 import { extractResumeText, ResumeFileError, validateResumeFile } from "./extractText";
+import { groundImportedResume } from "./ground";
 import { parseResumeText } from "./heuristic";
 import { MAX_RESUME_CHARS, MIN_RESUME_CHARS } from "./limits";
-import { mergeImportedResumes, normalizeParsedResume, type ImportedResume } from "./normalize";
+import {
+  mergeImportedResumes,
+  normalizeParsedResume,
+  plainText,
+  withoutPageNumbers,
+  type ImportedResume,
+} from "./normalize";
 
 export type ImportProgress = "reading" | "extracting" | "parsing" | "filling";
 
@@ -14,13 +23,19 @@ export async function importResumeFromFile(
   validateResumeFile(file);
 
   onProgress?.("extracting");
-  const text = (await extractResumeText(file)).trim();
+  const text = withoutPageNumbers(plainText(await extractResumeText(file))).trim();
   if (text.length < MIN_RESUME_CHARS) {
     throw new ResumeFileError("Couldn't read enough text from that file. Try a PDF, Word, or text export.");
   }
 
   onProgress?.("parsing");
   const heuristic = parseResumeText(text);
+  if (readsWithoutAi(heuristic)) {
+    // The local parse already has everything, so the shared free AI
+    // allowance is kept for the files that need it.
+    onProgress?.("filling");
+    return heuristic;
+  }
   let overlay: ImportedResume | null = null;
   try {
     overlay = await parseResumeWithAi(text);
@@ -31,9 +46,13 @@ export async function importResumeFromFile(
         "The free AI limit is used up, and this file couldn't be read without it. Try a PDF or Word export with clear section headings, or fill in the sections yourself.",
       );
     }
+    // With their own key, a bad key or used-up credit is the thing to fix,
+    // not the file.
+    if (err instanceof AiError && err.ownKey && heuristic.filled.length === 0) throw err;
   }
 
-  const merged = overlay ? mergeImportedResumes(heuristic, overlay) : heuristic;
+  // The AI reads structure well but rewords; hold it to the file's own text.
+  const merged = overlay ? mergeImportedResumes(heuristic, groundImportedResume(overlay, text, heuristic)) : heuristic;
   if (merged.filled.length === 0) {
     throw new ResumeFileError("Couldn't find resume details in that file. Try a clearer PDF or a text export.");
   }
@@ -42,13 +61,34 @@ export async function importResumeFromFile(
   return merged;
 }
 
+/** True when the local parse found a whole resume: who it is and how to reach
+ * them, work history with a role, company, and points for every job,
+ * education, and skills. Anything less still goes to the AI. */
+export function readsWithoutAi(resume: ImportedResume): boolean {
+  const { basicInfo, sections } = resume;
+  if (!basicInfo.name.trim() || !(basicInfo.email.trim() || basicInfo.phone.trim())) return false;
+  const jobs = [...(sections.experience ?? []), ...(sections.internships ?? []), ...(sections.partTime ?? [])];
+  if (jobs.length === 0) return false;
+  const jobsComplete = jobs.every(
+    (job) => job.role.trim() && job.company.trim() && job.bullets.some((bullet) => bullet.trim()),
+  );
+  if (!jobsComplete) return false;
+  const education = sections.education ?? [];
+  if (education.length === 0 || !education.every((entry) => entry.institution.trim())) return false;
+  return (sections.skills ?? []).length > 0;
+}
+
 async function parseResumeWithAi(text: string): Promise<ImportedResume> {
-  if (typeof localStorage !== "undefined") {
-    const until = Number(localStorage.getItem(AI_LIMITED_UNTIL_KEY) ?? 0);
-    if (Date.now() < until) {
-      throw new AiLimitError(AI_LIMIT_MESSAGE);
-    }
+  // With AI switched off the local parse stands on its own.
+  if (aiOptions().length === 0) throw new Error("AI is off on this site.");
+  const own = ownKeyForRequest();
+  if (own) {
+    // Their browser asks their provider directly; the prompt loads only then.
+    const [{ runOwnKeyTask }, { importTask }] = await Promise.all([import("../ownKeyAi"), import("./aiTask")]);
+    return runOwnKeyTask(importTask(text.slice(0, MAX_RESUME_CHARS)), own);
   }
+
+  if (isAiLimited()) throw new AiLimitError(AI_LIMIT_MESSAGE);
 
   const res = await fetch("/api/import", {
     method: "POST",
@@ -60,9 +100,7 @@ async function parseResumeWithAi(text: string): Promise<ImportedResume> {
     // Only the shared quota backs the feature off for hours; the per-minute
     // throttle is a short pause (the file is still read without AI).
     const err = await aiErrorFromResponse(res);
-    if (err instanceof AiLimitError && typeof localStorage !== "undefined") {
-      localStorage.setItem(AI_LIMITED_UNTIL_KEY, String(Date.now() + AI_BACKOFF_MS));
-    }
+    if (err instanceof AiLimitError) markAiLimited();
     throw err;
   }
   if (!res.ok) {

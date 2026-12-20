@@ -4,7 +4,8 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { AiLimitError, suggestExperienceBullets } from "@/lib/ai";
-import { fallbackBulletSuggestions } from "@/lib/bulletSuggestions";
+import { bulletFamilyFor, libraryBulletSuggestions, loadBulletFamily } from "@/lib/bulletSuggestions";
+import { showToast } from "@/lib/toast";
 
 const CACHE_KEY = "ai-bullet-suggestions-v1";
 const CACHE_LIMIT = 40;
@@ -12,7 +13,7 @@ const CACHE_LIMIT = 40;
 type Source = "ai" | "library";
 type State =
   | { status: "loading" }
-  | { status: "ready"; bullets: string[]; source: Source; familyLabel: string };
+  | { status: "ready"; bullets: string[]; source: Source };
 
 const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -65,8 +66,9 @@ function CheckIcon({ className }: { className?: string }) {
 }
 
 /** Up to 20 ready-to-use bullets for a role. AI writes them for the exact
- * title; if it can't, the job family's built-in set is shown instead. Each
- * point can be added once, and any number of points can be added. */
+ * title; if it can't, 20 of the job family's 100 built-in points are shown
+ * instead, looking the same. Each point can be added once, and any number of
+ * points can be added. */
 export function BulletSuggestionsModal({
   role,
   company,
@@ -91,20 +93,30 @@ export function BulletSuggestionsModal({
   const [addedCount, setAddedCount] = useState(0);
   const [justAdded, setJustAdded] = useState<string | null>(null);
   const requestRef = useRef(0);
+  // Built-in points already shown in this modal, so "Get new points" moves on.
+  const seenRef = useRef(new Set<string>());
 
   const present = new Set(bullets.map(normalize));
+
+  const showLibrary = useCallback(
+    async (request: number) => {
+      const bullets = await libraryBulletSuggestions(role, seenRef.current);
+      if (request !== requestRef.current) return;
+      setState({ status: "ready", bullets, source: "library" });
+    },
+    [role],
+  );
 
   const load = useCallback(
     async (fresh: boolean) => {
       const request = ++requestRef.current;
-      const library = fallbackBulletSuggestions(role);
       const cached = fresh ? null : readCache(role);
       if (cached) {
-        setState({ status: "ready", bullets: cached, source: "ai", familyLabel: library.family.label });
+        setState({ status: "ready", bullets: cached, source: "ai" });
         return;
       }
       if (!aiAvailable) {
-        setState({ status: "ready", bullets: library.bullets, source: "library", familyLabel: library.family.label });
+        await showLibrary(request);
         return;
       }
       setState({ status: "loading" });
@@ -112,17 +124,23 @@ export function BulletSuggestionsModal({
         const suggested = await suggestExperienceBullets({ role, company });
         if (request !== requestRef.current) return;
         writeCache(role, suggested);
-        setState({ status: "ready", bullets: suggested, source: "ai", familyLabel: library.family.label });
+        setState({ status: "ready", bullets: suggested, source: "ai" });
       } catch (err) {
         if (request !== requestRef.current) return;
         if (err instanceof AiLimitError) onAiLimited();
-        setState({ status: "ready", bullets: library.bullets, source: "library", familyLabel: library.family.label });
+        // With their own key the person needs to know why (a bad key, used-up
+        // credit); the built-in points still show meanwhile.
+        if (err instanceof Error && (err as { ownKey?: boolean }).ownKey) showToast(err.message);
+        await showLibrary(request);
       }
     },
-    [aiAvailable, company, onAiLimited, role],
+    [aiAvailable, company, onAiLimited, role, showLibrary],
   );
 
   useEffect(() => {
+    // Fetch the built-in points now, so they're ready the moment the AI
+    // can't answer (offline included).
+    void loadBulletFamily(bulletFamilyFor(role));
     // Suggestions come from localStorage or the network, so they can only be
     // read after mount.
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -190,7 +208,7 @@ export function BulletSuggestionsModal({
           </span>
           <div className="min-w-0 flex-1">
             <p className="suggest-shimmer-text text-[11px] font-semibold uppercase tracking-[0.08em]">
-              {state.status === "ready" && state.source === "library" ? "Suggested points" : "AI suggestions"}
+              Suggested points
             </p>
             <h2 id={titleId} className="mt-0.5 truncate font-display text-[17px] font-semibold tracking-tight text-[var(--color-ink)]">
               {role}
@@ -277,10 +295,11 @@ export function BulletSuggestionsModal({
                 `${state.bullets.length} points ready`
               ) : null}
             </p>
-            {state.status === "ready" && state.source === "ai" && aiAvailable ? (
+            {state.status === "ready" && (state.source === "library" || aiAvailable) ? (
               <button
                 type="button"
-                onClick={() => void load(true)}
+                // Built-in points shuffle in the next unseen set; AI writes a fresh one.
+                onClick={() => void (state.source === "ai" ? load(true) : showLibrary(++requestRef.current))}
                 className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] font-medium text-[var(--color-accent)] transition-colors hover:bg-[var(--color-accent-tint)] md:min-h-0"
               >
                 <SparkleIcon className="h-3 w-3" />

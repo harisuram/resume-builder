@@ -1,4 +1,4 @@
-import { persistCurrentResume } from "./persistResume";
+import { chooseResumeTemplate, persistCurrentResume } from "./persistResume";
 import { useBuilderStore } from "./store";
 import { useToastStore } from "./toast";
 
@@ -24,5 +24,17 @@ describe("persistCurrentResume", () => {
     expect(useToastStore.getState().toasts[0]?.message).toMatch(/Storage may be full/);
     expect(useBuilderStore.getState().hasSavedCopy).toBe(false);
     spy.mockRestore();
+  });
+});
+
+describe("chooseResumeTemplate", () => {
+  it("applies the template and saves the draft right away, with what's been typed", () => {
+    useBuilderStore.getState().updateBasicInfo({ name: "Jamie" });
+    chooseResumeTemplate("ember");
+    expect(useBuilderStore.getState().templateId).toBe("ember");
+    const saved = JSON.parse(localStorage.getItem("resumeData")!);
+    expect(saved.templateId).toBe("ember");
+    expect(saved.basicInfo.name).toBe("Jamie");
+    expect(useBuilderStore.getState().hasSavedCopy).toBe(true);
   });
 });

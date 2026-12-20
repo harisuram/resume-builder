@@ -8,7 +8,9 @@ import {
   normalizePersonalDetails,
   parseLanguageLine,
   parseResumeMonth,
+  plainText,
   splitChips,
+  withoutPageNumbers,
   splitPhone,
   type ImportedResume,
 } from "./normalize";
@@ -105,26 +107,65 @@ function splitIntoSections(text: string): { header: string; blocks: SectionBlock
 /** Longest line taken as a skill group's title ("Frontend", "Cloud & DevOps"). */
 const MAX_GROUP_TITLE_WORDS = 5;
 
+/** Brackets still open at the end of `text` ("Firebase (Crashlytics,"). */
+function openBrackets(text: string): number {
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === "(" || ch === "[") depth++;
+    else if ((ch === ")" || ch === "]") && depth > 0) depth--;
+  }
+  return depth;
+}
+
+function skillGroupLabel(line: string): { label: string; content: string } | null {
+  const inline = splitInlineLabel(line);
+  const titled =
+    inline &&
+    inline.label.length <= MAX_SKILL_GROUP_TITLE_LENGTH &&
+    inline.label.split(/\s+/).length <= MAX_GROUP_TITLE_WORDS &&
+    !inline.label.includes(",") &&
+    openBrackets(inline.label) === 0;
+  return titled ? inline : null;
+}
+
 /** A Skills body, with "Title: skill, skill" lines read as titled groups
- * and every other line as plain skills. */
+ * and every other line as plain skills. A PDF wraps a long group onto more
+ * lines; those are joined back onto it before splitting, so a skill split at
+ * the wrap ("Firebase (Crashlytics, Cloud" / "Messaging, Analytics)",
+ * "bundle" / "optimization") stays one skill and stays in its group. */
 function parseSkillsBlock(body: string): { skills: string[]; groups: SkillGroup[] } {
+  const lines = bodyLines(body).map(stripBullet).filter(Boolean);
+  // Comma lists wrap; one-skill-per-line lists don't need joining.
+  const listStyle = lines.some((line) => /[,;|•·]/.test(line));
+  const entries: Array<{ title?: string; text: string }> = [];
+  for (const line of lines) {
+    const prev = entries[entries.length - 1];
+    const prevText = prev?.text.trim() ?? "";
+    const midList = prev && (openBrackets(prevText) > 0 || /[,;|&/(+-]$/.test(prevText));
+    if (prev && midList) {
+      // The list or bracket carries on: this line is the rest of it.
+      prev.text = `${prevText} ${line}`;
+      continue;
+    }
+    const label = skillGroupLabel(line);
+    if (label) {
+      entries.push({ title: label.label, text: label.content });
+      continue;
+    }
+    if (prev && listStyle && (prev.title !== undefined || /^[a-z]/.test(line))) {
+      // A group's wrapped line, ending mid-skill ("… React" / "Hooks, …"):
+      // in a titled group the list would otherwise have its own title.
+      prev.text = `${prevText} ${line}`;
+      continue;
+    }
+    entries.push({ text: line });
+  }
   const groups: SkillGroup[] = [];
   const skills: string[] = [];
-  for (const raw of bodyLines(body)) {
-    const line = stripBullet(raw);
-    const inline = splitInlineLabel(line);
-    const titled =
-      inline &&
-      inline.label.length <= MAX_SKILL_GROUP_TITLE_LENGTH &&
-      inline.label.split(/\s+/).length <= MAX_GROUP_TITLE_WORDS &&
-      !inline.label.includes(",");
-    if (titled) {
-      const grouped = splitChips(inline.content, MAX_CHIP_LENGTH);
-      if (grouped.length) groups.push({ title: inline.label, skills: grouped });
-      skills.push(...grouped);
-    } else {
-      skills.push(...splitChips(line, MAX_CHIP_LENGTH));
-    }
+  for (const entry of entries) {
+    const items = splitChips(entry.text, MAX_CHIP_LENGTH);
+    if (entry.title !== undefined && items.length) groups.push({ title: entry.title, skills: items });
+    skills.push(...items);
   }
   // Every skill, grouped or not. When there are groups, normalizeParsedResume
   // rebuilds this list from them, with ungrouped skills in a last, untitled
@@ -205,12 +246,57 @@ function findPhone(text: string): string | undefined {
   return undefined;
 }
 
+/** A line the PDF wrapped out of the bullet above it: it starts in lower
+ * case, or the bullet above runs long without ending its sentence. Short
+ * unpunctuated bullets aren't extended — the next line is more likely a
+ * sub-heading or a new entry. Dated lines never continue a bullet. */
+function continuesBullet(prev: string, line: string): boolean {
+  if (!line || isBullet(line) || extractDateRangeFromLine(line)) return false;
+  if (/^[a-z(]/.test(line)) return true;
+  return stripBullet(prev).length >= 60 && !/[.!?:;]$/.test(prev);
+}
+
+/** Joins wrapped bullet lines back onto their bullet, so a two-line point
+ * isn't cut off at the wrap (and its second line read as a new entry). */
+export function joinWrappedBullets(lines: string[]): string[] {
+  const out: string[] = [];
+  let inBullet = false;
+  for (const line of lines) {
+    const prev = out[out.length - 1];
+    if (inBullet && prev !== undefined && continuesBullet(prev, line)) {
+      out[out.length - 1] = `${prev} ${line}`;
+      continue;
+    }
+    out.push(line);
+    inBullet = isBullet(line);
+  }
+  return out;
+}
+
+/** After an entry's bullets, a plain short line starts the next entry only
+ * when it looks like one: dated, followed by a dated line, or "Role | Company"
+ * shaped. Otherwise it's a sub-heading inside the same entry ("Payments
+ * Platform", then that project's bullets). */
+function startsNextEntry(line: string, next: string | undefined): boolean {
+  if (extractDateRangeFromLine(line)) return true;
+  if (next && !isBullet(next) && extractDateRangeFromLine(next)) return true;
+  return datedLineIsFullHeader(line);
+}
+
 function bodyLines(body: string): string[] {
   return linesOf(body).filter((line) => line.length > 0);
 }
 
-function splitEntries(body: string): string[] {
-  const lines = linesOf(body);
+/** `subHeadings`: work history, where a short plain line after an entry's
+ * points is a sub-heading inside it unless it looks like the next entry. In
+ * other sections (projects, education) a short plain line after points is
+ * the next entry's title, as before. `attach`: lines that always belong to
+ * the entry above (a project's link on its own line). */
+function splitEntries(
+  body: string,
+  { subHeadings = false, attach }: { subHeadings?: boolean; attach?: (line: string) => boolean } = {},
+): string[] {
+  const lines = joinWrappedBullets(linesOf(body));
   // Word bullets come from list numbering, so the text has no "•" — and
   // plenty of PDFs are the same. Without markers, group around the dated
   // lines instead of treating every line as its own entry.
@@ -226,10 +312,16 @@ function splitEntries(body: string): string[] {
       if (prev.length) chunks.push([]);
       continue;
     }
+    const next = lines.slice(i + 1).find(Boolean);
+    // A dated line right under an undated title ("Data Analyst" then "Beta
+    // Labs, 2018 – 2019") finishes that entry's header, not a new entry.
+    const titleOnly = prev.length > 0 && prev.every((l) => !isBullet(l) && !extractDateRangeFromLine(l));
     const looksNew =
       prev.length > 0 &&
       !isBullet(line) &&
-      (Boolean(extractDateRangeFromLine(line)) || (prev.some(isBullet) && !isBullet(line) && line.length < 80));
+      !attach?.(line) &&
+      ((Boolean(extractDateRangeFromLine(line)) && !titleOnly) ||
+        (prev.some(isBullet) && line.length < 80 && (!subHeadings || startsNextEntry(line, next))));
     if (looksNew) chunks.push([line]);
     else prev.push(line);
   }
@@ -274,14 +366,63 @@ function splitEntriesByDates(lines: string[]): string[] | null {
 const DATE_RANGE_STRIP =
   /\s*((?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{4}|\d{4})\s*(?:–|—|-|to)\s*(?:present|current|now|ongoing|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{4}|\d{4}).*$/i;
 
+/** Whether the header lines so far already give both role and company
+ * ("Engineer | Acme | 2020 –"): only then is a short line under them a
+ * sub-heading rather than the rest of the header ("Acme, Austin"). */
+function namesRoleAndCompany(headers: string[]): boolean {
+  return datedLineIsFullHeader(headers.join(" | "));
+}
+
+/** A sentence, not a header fragment: long, or many words, or ending like
+ * one. "Recykal, Hyderabad" isn't; "Builds the QR code lifecycle…" is. */
+function isProse(line: string): boolean {
+  return line.length >= 50 || line.split(/\s+/).length >= 7 || /[.!?…]$/.test(line);
+}
+
+/** A plain sentence wrapped onto the next line: that line starts in lower
+ * case, or the sentence above runs long without ending. */
+function continuesPlainLine(prev: string, line: string): boolean {
+  if (/^[a-z(]/.test(line)) return true;
+  return prev.length >= 60 && !/[.!?:;…]$/.test(prev);
+}
+
 function parseExperienceBlock(block: string): Experience | null {
   const lines = bodyLines(block);
   if (!lines.length) return null;
   const bullets: string[] = [];
   const headers: string[] = [];
-  for (const line of lines) {
-    if (isBullet(line)) bullets.push(stripBullet(line));
-    else headers.push(line);
+  let datedHeader = false;
+  // Whether the last point came from a plain line (an intro sentence), so a
+  // wrapped second line of it joins it instead of standing alone.
+  let lastWasPlain = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (isBullet(line)) {
+      bullets.push(stripBullet(line));
+      lastWasPlain = false;
+      continue;
+    }
+    const prev = bullets[bullets.length - 1];
+    if (lastWasPlain && prev !== undefined && !extractDateRangeFromLine(line) && continuesPlainLine(prev, line)) {
+      bullets[bullets.length - 1] = `${prev} ${line}`;
+      continue;
+    }
+    // A plain line among the points — or after the dated header, when it's
+    // the intro sentence ("Builds the QR code lifecycle…") or a sub-heading
+    // just above the first point — is content: kept as its own line, where
+    // it was, rather than merged into the header or dropped.
+    const content =
+      bullets.length > 0 ||
+      (datedHeader &&
+        !extractDateRangeFromLine(line) &&
+        (isProse(line) || (lines[i + 1] !== undefined && isBullet(lines[i + 1]) && namesRoleAndCompany(headers))));
+    if (content) {
+      bullets.push(line);
+      lastWasPlain = true;
+    } else {
+      headers.push(line);
+      if (extractDateRangeFromLine(line)) datedHeader = true;
+    }
   }
   const headerText = headers.join(" | ");
   const dates = extractDateRangeFromLine(headerText) ?? extractDateRangeFromLine(block);
@@ -293,9 +434,13 @@ function parseExperienceBlock(block: string): Experience | null {
 
   let role = "";
   let company = "";
+  let location = "";
   if (parts.length >= 2) {
     role = parts[0];
     company = parts[1];
+    // "Role | Company | City, Country": the third part, when it reads as a
+    // place rather than more title text.
+    if (parts[2] && !/\d/.test(parts[2]) && parts[2].length <= 60) location = parts[2];
   } else if (parts.length === 1) {
     const at = /^(.*?)\s+(?:at|@)\s+(.*)$/i.exec(parts[0]);
     const dash = /^(.*?)\s+[–—]\s+(.*)$/.exec(parts[0]);
@@ -322,6 +467,7 @@ function parseExperienceBlock(block: string): Experience | null {
   return {
     company: company || role,
     role: role || company,
+    ...(location ? { location: clip(location, 200) } : {}),
     startDate: dates?.startDate ?? "",
     endDate: dates?.current ? undefined : dates?.endDate,
     current: dates?.current || undefined,
@@ -329,11 +475,35 @@ function parseExperienceBlock(block: string): Experience | null {
   };
 }
 
+const SINGLE_DATE_RE =
+  /(?:^|[\s|,•(])((?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+)?(?:19[5-9]\d|20\d\d))(?=$|[\s|,•)])/i;
+
+/** One date standing alone on a header line, and the line without it. */
+function singleDate(line: string): { date: string; rest: string } | null {
+  const m = SINGLE_DATE_RE.exec(line);
+  if (!m) return null;
+  const date = parseResumeMonth(m[1]);
+  if (!date) return null;
+  const rest = line
+    .replace(m[1], " ")
+    .replace(/\(\s*\)/g, " ")
+    .replace(/\b(?:expected|graduated|graduation|class of)\s*:?\s*$/i, "")
+    .replace(/\s*[|,•]\s*(?=[|,•]|$)/g, "")
+    .replace(/^[\s|,•]+|[\s|,•]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return { date, rest };
+}
+
 function parseEducationBlock(block: string): Education | null {
   const lines = bodyLines(block);
   if (!lines.length) return null;
   const header = lines.filter((l) => !isBullet(l)).join(" | ");
-  const dates = extractDateRangeFromLine(header);
+  const range = extractDateRangeFromLine(header);
+  // No range: a lone date ("B.Tech | IIT Bombay | 2018", "May 2018") is
+  // when the degree was finished. normalizeEducation prints it once.
+  const single = range ? null : singleDate(header);
+  const dates = range ?? (single ? { endDate: single.date, rest: single.rest } : null);
   const rest = (dates?.rest || header).replace(/\s+/g, " ").trim();
   const gpaMatch = rest.match(/gpa[:\s]*([\d.]+(?:\s*\/\s*[\d.]+)?)/i);
   const withoutGpa = rest.replace(/gpa[:\s]*[\d.]+(?:\s*\/\s*[\d.]+)?/i, "").trim();
@@ -374,7 +544,9 @@ function parseEducationBlock(block: string): Education | null {
   institution = clip(institution, 200);
   degree = clip(degree, 200);
   if (!institution && !degree) return null;
-  return {
+  // "2022 – Present" stays open: normalizeEducation reads `current`.
+  const entry: Education & { current?: boolean } = {
+    ...(range?.current ? { current: true } : {}),
     institution: institution || degree,
     degree: degree || institution,
     fieldOfStudy: fieldOfStudy ? clip(fieldOfStudy, 200) : undefined,
@@ -383,23 +555,70 @@ function parseEducationBlock(block: string): Education | null {
     gpa: gpaMatch?.[1],
     coursework: coursework.length ? coursework : undefined,
   };
+  return entry;
 }
+
+/** A web address as resumes write one: with a scheme or www., or a domain
+ * ending in a real top-level domain. Stricter than URL_RE, which also reads
+ * tool names like "Next.js" or "Node.js" as addresses. */
+const LINK_RE =
+  /(?<![@\w.])(?:https?:\/\/[^\s|,;()]+|www\.[^\s|,;()]+|(?:[a-z0-9-]+\.)+(?:com|in|io|dev|app|co|org|net|me|ai|xyz|so|site|tech|page|uk|us|ca|de|online|store|blog|info|live|cloud|vercel\.app|netlify\.app)(?:\/[^\s|,;()]*)?)(?![\w@])/i;
+const NOT_LINKS = /^(?:asp|vb|ado)\.net$/i;
+
+function findLink(line: string): string | undefined {
+  const m = LINK_RE.exec(line);
+  if (!m || NOT_LINKS.test(m[0])) return undefined;
+  return m[0].replace(/[.,;:]+$/, "");
+}
+
+/** The line without its link and the separator that joined it ("Name |
+ * link", "Name — link", "Live: link"). */
+function withoutLink(line: string, link: string): string {
+  return line
+    .replace(link, "")
+    .replace(/\s*(?:live|demo|link|url|website|site)\s*:\s*$/i, "")
+    .replace(/\s*[|•·–—-]\s*$/, "")
+    .replace(/^\s*[|•·–—-]\s*/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** A line that's only a link (or "Live: link"). */
+function isLinkOnly(line: string): boolean {
+  const link = findLink(line);
+  return Boolean(link && !withoutLink(line, link));
+}
+
+const TECH_LINE_RE = /^(?:tech(?:nologies)?(?:\s+stack)?|stack|tools|built with)\b\s*:?\s*/i;
 
 function parseProjectBlock(block: string): Project | null {
   const lines = bodyLines(block);
   if (!lines.length) return null;
-  const bullets = lines.filter(isBullet).map((l) => stripBullet(l));
-  const headers = lines.filter((l) => !isBullet(l));
+  // The project's link can sit on the title line, its own line, or after the
+  // points; it's taken out of wherever it is.
+  let link: string | undefined;
+  const cleaned: string[] = [];
+  for (const line of lines) {
+    const found = link ? undefined : findLink(isBullet(line) ? stripBullet(line) : line);
+    if (!found) {
+      cleaned.push(line);
+      continue;
+    }
+    link = found;
+    const rest = withoutLink(line, found);
+    if (rest && !(isBullet(line) && !stripBullet(rest).trim())) cleaned.push(rest);
+  }
+  const bullets = cleaned.filter(isBullet).map((l) => stripBullet(l)).filter(Boolean);
+  const headers = cleaned.filter((l) => !isBullet(l));
   const name = clip(headers[0] ?? "", 200);
-  const linkLine = headers.find((h) => URL_RE.test(h) && h !== headers[0]);
-  const description = clip(bullets.join(" ") || headers.slice(1).filter((h) => h !== linkLine).join(" "), 600);
+  const techLine = headers.slice(1).find((h) => TECH_LINE_RE.test(h));
+  const description = clip(bullets.join(" ") || headers.slice(1).filter((h) => h !== techLine).join(" "), 600);
   if (!name && !description) return null;
-  const techLine = headers.find((h) => /tech|stack|built with/i.test(h));
   return {
     name: name || "Project",
     description: description || name,
-    link: linkLine?.match(URL_RE)?.[0],
-    technologies: techLine ? splitChips(techLine.replace(/^.*?:\s*/, ""), MAX_CHIP_LENGTH) : undefined,
+    link,
+    technologies: techLine ? splitChips(techLine.replace(TECH_LINE_RE, ""), MAX_CHIP_LENGTH) : undefined,
   };
 }
 
@@ -426,7 +645,7 @@ function parseAdditionalBlock(heading: string, body: string): AdditionalItem[] {
 
 /** Local, Groq-free parse used as the baseline (and as a fallback). */
 export function parseResumeText(text: string): ImportedResume {
-  const { header, blocks } = splitIntoSections(text);
+  const { header, blocks } = splitIntoSections(withoutPageNumbers(plainText(text)));
   const basicInfo = extractContact(header);
   const imported: ImportedResume = { basicInfo, sections: {}, filled: [] };
   const skillGroups: SkillGroup[] = [];
@@ -452,7 +671,7 @@ export function parseResumeText(text: string): ImportedResume {
         break;
       }
       case "keyAchievements": {
-        const items = bodyLines(block.body).map((l) => clip(stripBullet(l), 400)).filter(Boolean);
+        const items = joinWrappedBullets(bodyLines(block.body)).map((l) => clip(stripBullet(l), 400)).filter(Boolean);
         if (items.length) imported.sections.keyAchievements = items;
         break;
       }
@@ -478,7 +697,7 @@ export function parseResumeText(text: string): ImportedResume {
       case "experience":
       case "internships":
       case "partTime": {
-        const items = splitEntries(block.body)
+        const items = splitEntries(block.body, { subHeadings: true })
           .map(parseExperienceBlock)
           .filter((item): item is Experience => Boolean(item));
         if (items.length) imported.sections[resolved] = items;
@@ -492,7 +711,7 @@ export function parseResumeText(text: string): ImportedResume {
         break;
       }
       case "projects": {
-        const items = splitEntries(block.body)
+        const items = splitEntries(block.body, { attach: isLinkOnly })
           .map(parseProjectBlock)
           .filter((item): item is Project => Boolean(item));
         if (items.length) imported.sections.projects = items;

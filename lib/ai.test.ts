@@ -6,7 +6,11 @@ import {
   optimizeExperienceBullets,
   optimizeProjectDescription,
   optimizeSummary,
+  suggestExperienceBullets,
 } from "./ai";
+import { resetAiSourceForTests, saveAiChoice } from "./aiSource";
+
+afterEach(() => resetAiSourceForTests({ mode: "free", loaded: true }));
 
 function mockFetch(response: Partial<Response> & { json: () => Promise<unknown> }) {
   global.fetch = jest.fn().mockResolvedValue(response) as unknown as typeof fetch;
@@ -148,5 +152,91 @@ describe("enhanceCoverLetterParagraph", () => {
   it("throws AiLimitError on 429", async () => {
     mockFetch({ ok: false, status: 429, json: async () => ({}) });
     await expect(enhanceCoverLetterParagraph(input)).rejects.toBeInstanceOf(AiLimitError);
+  });
+});
+
+describe("with AI switched off for the site", () => {
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_AI_OPTIONS;
+  });
+
+  it("refuses without calling anything", async () => {
+    process.env.NEXT_PUBLIC_AI_OPTIONS = "";
+    const fetchMock = jest.fn();
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await expect(optimizeSummary("I build backends.")).rejects.toMatchObject({ code: "not_configured" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("with the person's own key", () => {
+  const providerReply = (content: string) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ choices: [{ message: { content } }] }),
+  });
+  let fetchMock: jest.Mock;
+
+  beforeEach(() => {
+    saveAiChoice({ mode: "own", provider: "groq", model: "openai/gpt-oss-120b", key: "gsk_user", remember: false });
+    fetchMock = jest.fn().mockResolvedValue(providerReply('{"summary":"Backend engineer."}'));
+    global.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  it("asks the person's provider directly and never this site's server", async () => {
+    await expect(optimizeSummary("I build backends.")).resolves.toBe("Backend engineer.");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://api.groq.com/openai/v1/chat/completions");
+    expect(fetchMock.mock.calls.some((call) => String(call[0]).startsWith("/api/"))).toBe(false);
+  });
+
+  it("sends the key only in the provider's auth header", async () => {
+    await optimizeSummary("I build backends.");
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.headers.authorization).toBe("Bearer gsk_user");
+    expect(init.body).not.toContain("gsk_user");
+  });
+
+  it("uses the same prompts as the free chain", async () => {
+    fetchMock.mockResolvedValue(providerReply('{"bullets":["Shipped the billing service"]}'));
+    await optimizeExperienceBullets({ role: "Engineer", company: "Acme", bullets: ["did billing"] });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(body.messages[1].content).toBe("Role: Engineer\nCompany: Acme\nBullets:\n1. did billing");
+  });
+
+  it("asks for the key when this visit doesn't have it", async () => {
+    saveAiChoice({ mode: "own", provider: "groq", model: "m", key: "", remember: false });
+    await expect(optimizeSummary("I build backends.")).rejects.toMatchObject({ code: "key_missing" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reports a rejected key as a key problem, not the free limit", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 401, text: async () => "", json: async () => ({}) });
+    const failure = optimizeSummary("I build backends.");
+    await expect(failure).rejects.toMatchObject({ code: "key_invalid" });
+    await expect(failure).rejects.not.toBeInstanceOf(AiLimitError);
+  });
+
+  it("reports a used-up provider limit without falling back to free AI", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 429, text: async () => "", json: async () => ({}) });
+    await expect(optimizeSummary("I build backends.")).rejects.toMatchObject({ code: "key_limit" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks the input before spending the person's credit", async () => {
+    await expect(optimizeSummary("   ")).rejects.toMatchObject({ code: "invalid" });
+    await expect(
+      enhanceCoverLetterParagraph({ section: "Opening", text: "x".repeat(1201) }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("covers suggestions and projects too", async () => {
+    fetchMock.mockResolvedValueOnce(providerReply('{"bullets":["Dispensed prescriptions"]}'));
+    await expect(suggestExperienceBullets({ role: "Pharmacist" })).resolves.toEqual(["Dispensed prescriptions"]);
+    fetchMock.mockResolvedValueOnce(providerReply('{"description":"Built a resume editor."}'));
+    await expect(optimizeProjectDescription({ name: "Builder", description: "made a site" })).resolves.toBe(
+      "Built a resume editor.",
+    );
   });
 });

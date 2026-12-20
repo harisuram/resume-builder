@@ -155,9 +155,23 @@ export function isBasicInfoValid(basicInfo: BasicInfo): boolean {
   );
 }
 
+const DATE_PARTS = /^(\d{4})(?:-(\d{2}))?/;
+
+/** Whether `end` is earlier than `start`. Dates are "YYYY-MM" or a bare
+ * "YYYY": the years decide first, and the months only when both dates have
+ * one — so "2018" ends no earlier than "2018-05". Anything unparseable is
+ * never called backwards. */
+export function isDateBefore(end: string, start: string): boolean {
+  const a = DATE_PARTS.exec(end.trim());
+  const b = DATE_PARTS.exec(start.trim());
+  if (!a || !b) return false;
+  if (a[1] !== b[1]) return Number(a[1]) < Number(b[1]);
+  return Boolean(a[2] && b[2]) && Number(a[2]) < Number(b[2]);
+}
+
 export function validateEndDate(startDate: string, endDate: string): FieldValidation {
   if (!endDate) return ok;
-  if (startDate && endDate < startDate) {
+  if (startDate && isDateBefore(endDate, startDate)) {
     return { valid: false, message: "End date cannot be before the start date." };
   }
   return ok;

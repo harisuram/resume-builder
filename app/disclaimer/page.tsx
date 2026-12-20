@@ -41,10 +41,14 @@ export default function DisclaimerPage() {
 
         <SectionHeading>AI-generated suggestions</SectionHeading>
         <Body>
-          The optional resume import and “Make ATS-friendly” rewrite use an AI model. Its output can contain mistakes:
+          The optional resume import and AI rewrites use an AI model. Its output can contain mistakes:
           a detail placed in the wrong section, a number changed, or wording that claims more than you actually did.
           You’re responsible for checking every line before you send your resume anywhere. Never submit claims you
           can’t back up in an interview.
+        </Body>
+        <Body>
+          Suggested points are general examples of what people in a job family often do, not facts about you. Add only
+          the ones that are true for you, and replace any [X] or [N] with your own figures.
         </Body>
 
         <SectionHeading>Examples are fictional</SectionHeading>

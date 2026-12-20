@@ -1,24 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { AiActions } from "@/components/ai/AiControls";
 import { Button } from "@/components/ui/Button";
 import { ChipInput } from "@/components/ui/ChipInput";
 import { FieldGroup, TextArea, TextInput } from "@/components/ui/Field";
-import { AI_BACKOFF_MS, AI_LIMITED_UNTIL_KEY, AI_MESSAGES, AiLimitError, optimizeProjectDescription } from "@/lib/ai";
+import { AI_MESSAGES, AiLimitError, optimizeProjectDescription } from "@/lib/ai";
+import { ensureAiSource } from "@/lib/aiSource";
 import { SKILL_CATALOG } from "@/lib/catalogs";
 import { useBuilderStore } from "@/lib/store";
 import { showToast } from "@/lib/toast";
 import type { Project } from "@/lib/types";
+import { useAiAvailable } from "@/lib/useAiAvailable";
 import { useTouchedFields } from "@/lib/useTouchedFields";
 import { getProjectErrors, MAX_CHIP_LENGTH, MAX_DESCRIPTION_LENGTH, MAX_FIELD_LENGTH } from "@/lib/validation";
 import { ItemCard, useFocusNewIndex } from "./ItemCard";
 import { SectionFormHeader } from "./SectionFormHeader";
 import { SkippedNotice } from "./SkippedNotice";
-
-/** When the AI rate-limit backoff ends, as stored in localStorage. */
-function aiLimitedUntil(): string {
-  return String(Date.now() + AI_BACKOFF_MS);
-}
 
 const EMPTY: Project = { name: "", description: "" };
 
@@ -30,20 +28,15 @@ export function ProjectsForm() {
   const removeListItem = useBuilderStore((s) => s.removeListItem);
   const { focusIndex, focusNew } = useFocusNewIndex();
   const { touch, errorFor } = useTouchedFields();
-  const [aiAvailable, setAiAvailable] = useState(true);
+  const { available: aiAvailable, markLimited } = useAiAvailable();
   const [optimizingIndex, setOptimizingIndex] = useState<number | null>(null);
 
   const skipped = status === "skipped";
 
-  useEffect(() => {
-    const until = Number(localStorage.getItem(AI_LIMITED_UNTIL_KEY) ?? 0);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAiAvailable(Date.now() >= until);
-  }, []);
-
   async function handleOptimize(index: number, project: Project) {
     const description = project.description.trim();
     if (!description) return;
+    if (!(await ensureAiSource())) return;
     setOptimizingIndex(index);
     try {
       const optimized = await optimizeProjectDescription({
@@ -53,10 +46,7 @@ export function ProjectsForm() {
       });
       updateListItem("projects", index, { description: optimized });
     } catch (err) {
-      if (err instanceof AiLimitError) {
-        localStorage.setItem(AI_LIMITED_UNTIL_KEY, aiLimitedUntil());
-        setAiAvailable(false);
-      }
+      if (err instanceof AiLimitError) markLimited();
       showToast(err instanceof Error ? err.message : AI_MESSAGES.unavailable);
     } finally {
       setOptimizingIndex(null);
@@ -114,18 +104,17 @@ export function ProjectsForm() {
                 invalid={Boolean(descriptionError)}
               />
             </FieldGroup>
-            {aiAvailable && (
+            <AiActions available={aiAvailable}>
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                className="self-start"
                 disabled={optimizingIndex === i || !project.description.trim()}
                 onClick={() => handleOptimize(i, project)}
               >
                 {optimizingIndex === i ? "Optimizing…" : "✨ Make ATS-friendly"}
               </Button>
-            )}
+            </AiActions>
             <FieldGroup label="Technologies (optional)">
               <ChipInput
                 values={project.technologies ?? []}

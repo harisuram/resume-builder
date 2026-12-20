@@ -14,18 +14,62 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-## ATS rewrite (Groq)
+## AI features
 
-The Experience “Make ATS-friendly” button calls `/api/optimize`. The Groq API
-key stays on the server (`GROQ_API_KEY`, never `NEXT_PUBLIC_`).
+Resume import, “Make ATS-friendly” (experience, summary, projects), “Suggest
+points”, and the cover letter’s “Enhance with AI” all run the same tasks
+(`lib/aiTasks.ts`, `lib/resumeImport/aiTask.ts`). The first time someone
+clicks an AI button they choose where those go:
 
-1. Copy `.env.example` to `.env.local`.
-2. Paste a key from [console.groq.com/keys](https://console.groq.com/keys).
-3. Restart `npm run dev`.
+- **Free AI** — `/api/optimize` and `/api/import` on the server, which try
+  free providers in order and only report “limit used up” when every one has
+  refused (`lib/optimizeServer.ts`):
+  1. Groq `openai/gpt-oss-120b` (or `GROQ_MODEL`), then `openai/gpt-oss-20b`,
+     then `qwen/qwen3.8-27b` — Groq limits each model separately.
+  2. Mistral `ministral-14b-latest` (or `MISTRAL_MODEL`), then
+     `ministral-8b-latest`.
 
-Production: set `GROQ_API_KEY` as a **secret** (`npx wrangler secret put GROQ_API_KEY`).
-The static export does not include the Next.js routes; the Worker at
-`workers/index.ts` serves `/api/optimize` and `/api/import` instead.
+  “Suggest points” uses the Groq models only; after that the modal shows 20
+  of the job family’s 100 built-in points (`lib/bulletLibrary/`). Imports the
+  local parser can read on its own skip the AI entirely.
+- **Their own API key** — OpenAI, Anthropic, Groq, Mistral, or OpenRouter,
+  called straight from the browser (`lib/ownKeyAi.ts`); the key never reaches
+  the server and is kept in memory unless they tick “Remember”.
+
+Every provider is used on its free tier only: none has a payment method, so
+running out means a refusal, never a bill. Keep it that way — don’t add a
+card or enable pay-as-you-go on Groq, Mistral, or Cloudflare.
+
+### Switching providers on and off
+
+Two settings, both documented in `lib/aiConfig.ts` and `.env.example`:
+
+| Setting | Where | Default | Values |
+| --- | --- | --- | --- |
+| `AI_PROVIDERS` | Server, read on every request (`wrangler.jsonc` vars, `.env.local`) | `groq,mistral` | Free providers in the order they're tried: `mistral,groq`, `groq`, `mistral`, or empty to turn free AI off |
+| `NEXT_PUBLIC_AI_OPTIONS` | Browser, fixed at `next build` (a build variable) | `free,own` | `free` hides the own-key option, `own` offers only an own key, empty removes the AI buttons |
+
+Unknown words are ignored, so a typo can't switch everything off. Built-in
+suggested points and the offline import reader work in every setting.
+
+### Keys
+
+1. Copy `.env.example` to `.env.local` (and `.dev.vars.example` to
+   `.dev.vars` for `wrangler dev`).
+2. `GROQ_API_KEY` — a free key from [console.groq.com/keys](https://console.groq.com/keys).
+3. `MISTRAL_API_KEY` (optional) — from [console.mistral.ai/api-keys](https://console.mistral.ai/api-keys)
+   on the free plan (phone number, no card). In
+   [admin.mistral.ai](https://admin.mistral.ai) → Privacy, turn off
+   “Anonymous improvement data” so resumes aren’t used for training. The free
+   plan answers 0 requests a minute on Small and Medium, which is why the
+   chain uses the Ministral models.
+4. Restart `npm run dev`.
+
+Neither key is `NEXT_PUBLIC_`; both stay on the server. Production: set both
+as Worker **secrets** (`npx wrangler secret put GROQ_API_KEY`, then
+`MISTRAL_API_KEY`). The static export does not include the Next.js routes;
+the Worker at `workers/index.ts` serves `/api/optimize` and `/api/import`
+instead.
 
 ## Testing
 
@@ -80,7 +124,7 @@ live in one place, `e2e/helpers/gapBudget.ts`. `npm run test:e2e` starts
 
 - **Static export.** `next build` sets `output: "export"` (via `scripts/build.mjs`).
   The app ships as static HTML/CSS/JS on Cloudflare Workers assets. The
-  exceptions are `/api/optimize` (Groq ATS rewrite) and `/api/import` (resume
+  exceptions are `/api/optimize` (the free AI chain) and `/api/import` (resume
   parse): a Worker in production (`run_worker_first`: `/api/*` only, so page
   views stay on the free CDN), and Next.js POST routes under `next dev` only.
 - **State** lives in a single Zustand store (`lib/store.ts`) shared by every
@@ -135,11 +179,11 @@ actually serves — this wiring is necessary but not sufficient for that.
 This app is a **static export** plus one tiny Worker for `/api/optimize` and
 `/api/import`. That
 split is what makes the free plan fit: HTML/CSS/JS is served from the CDN
-(unlimited) and only the Groq ATS-rewrite calls count as Worker requests
-(100,000/day on the free plan).
+(unlimited) and only free-AI calls count as Worker requests (100,000/day on
+the free plan). Own-key AI never touches the Worker.
 
 **Build variables** (`NEXT_PUBLIC_*`) are baked in at `next build`. **Secrets**
-(`GROQ_API_KEY`) are Worker secrets at runtime.
+(`GROQ_API_KEY`, `MISTRAL_API_KEY`) are Worker secrets at runtime.
 
 ### Dashboard (recommended)
 
@@ -149,13 +193,15 @@ split is what makes the free plan fit: HTML/CSS/JS is served from the CDN
    - `NEXT_PUBLIC_SITE_URL` — your real domain (`https://example.com`)
    - AdSense `NEXT_PUBLIC_ADSENSE_SLOT_*` to show in-page units (the publisher snippet is already the site default)
    - Set `NEXT_PUBLIC_ADSENSE_CLIENT_ID` only if you need to override or disable ads
-4. After the first deploy, set the Groq secret (Settings → Variables and Secrets):
+4. After the first deploy, set the AI secrets (Settings → Variables and Secrets):
    - `GROQ_API_KEY` — encrypt / secret (never a plain text var)
+   - `MISTRAL_API_KEY` — optional free fallback, also a secret
    - `GROQ_MODEL` is already defaulted in `wrangler.jsonc`
 
 Free-plan notes:
 - Static assets do **not** invoke the Worker (`run_worker_first` is only `/api/*`).
-- Groq is I/O-bound, so it stays under the free 10 ms CPU budget.
+- The AI calls are I/O-bound, so they stay under the free 10 ms CPU budget.
+- Stay on the **Workers Free** plan: it has no overage, so nothing can bill.
 - Skip extra products (KV, D1, R2, Workers AI) — they are unused and would
   add quota you do not need.
 
@@ -164,6 +210,7 @@ Free-plan notes:
 ```bash
 npx wrangler login
 npx wrangler secret put GROQ_API_KEY
+npx wrangler secret put MISTRAL_API_KEY   # optional
 npm run deploy
 ```
 
@@ -174,9 +221,10 @@ uploading: `npm run deploy:dry-run`.
 `_next/static/*`, so repeat visits barely touch the network.
 
 If the site is already a **Pages** project, you can keep using it: build
-command `npm run build`, output directory `out`. `functions/api/optimize.ts`
-still serves Groq there. New projects should use Workers (above) — Cloudflare
-is not adding features to Pages.
+command `npm run build`, output directory `out`. This repo has no Pages
+Function, though, so `/api/*` (free AI and resume import) only works on
+Workers. New projects should use Workers (above) — Cloudflare is not adding
+features to Pages.
 
 ## Project structure
 

@@ -1,4 +1,5 @@
 import { COUNTRY_CODES, DEFAULT_DIAL_CODE } from "../countryCodes";
+import { latinizeLookalikes } from "../homoglyphs";
 import { inferGrade } from "../grades";
 import { SECTION_ORDER } from "../persona";
 import type {
@@ -31,7 +32,13 @@ import {
   validateDateOfBirth,
   validateNationality,
 } from "../validation";
-import { flattenSkillGroups, reconcileSkillGroups, sanitizeSkillGroups } from "../skillGroups";
+import {
+  flattenSkillGroups,
+  MAX_SKILL_GROUPS,
+  MAX_SKILLS_PER_GROUP,
+  reconcileSkillGroups,
+  sanitizeSkillGroups,
+} from "../skillGroups";
 import { keyToHeading, resolveSectionHeading, type ImportTarget } from "./synonyms";
 
 function hasSectionContent(key: SectionKey, sections: Partial<ResumeSections>): boolean {
@@ -51,6 +58,9 @@ export interface ImportedResume {
   basicInfo: BasicInfo;
   sections: Partial<ResumeSections>;
   filled: ImportTarget[];
+  /** Sections whose points the AI reworded and the original wording couldn't
+   * be recovered for — the import summary asks for a check. */
+  reworded?: ImportTarget[];
   /** Titled skill groups, when the source resume grouped its skills
    * ("Frontend: React, CSS"). sections.skills holds the same skills flat. */
   skillGroups?: SkillGroup[];
@@ -95,8 +105,40 @@ const MONTHS: Record<string, number> = {
 
 const DIAL_CODES = [...new Set(COUNTRY_CODES.map((c) => c.dialCode))].sort((a, b) => b.length - a.length);
 
+/** Typographic characters PDFs and word processors put in for layout, which
+ * some ATS parsers don't read as text: non-breaking and Unicode hyphens
+ * become "-", and soft hyphens and zero-width marks go. */
+export function plainText(value: string): string {
+  // NFC first, so "e" + a combining accent is one "é". Then every invisible
+  // format character (\p{Cf}: zero-width, soft hyphen, bidi marks, word
+  // joiners) goes: the PDF fonts can't draw them, and each one inside a word
+  // became a place the PDF could break it ("ma / nagement"). Combining marks
+  // stay — Hindi and other scripts need them.
+  // Last: Cyrillic/Greek look-alikes inside Latin words ("Jаvа") become
+  // Latin, so they match ("Java") and don't break mid-word in the PDF.
+  return latinizeLookalikes(
+    value
+      .normalize("NFC")
+      .replace(/[\u2010\u2011]/g, "-")
+      .replace(/[\p{Cf}\ufffc]/gu, ""),
+  );
+}
+
+/** Page furniture a PDF's footer or header leaves in its text: "1 / 4",
+ * "1/4", "Page 2", "Page 2 of 4", "2 of 4", "- 2 -". Each sits on a line of
+ * its own; left in, "1 / 4" joined the last skill group as "1, 4". */
+const PAGE_NUMBER_LINE =
+  /^\s*(?:(?:page|pg\.?|p\.)\s*)?\d{1,3}\s*(?:\/|of)\s*\d{1,3}\s*$|^\s*(?:page|pg\.?)\s*\d{1,3}\s*$|^\s*[-–—]\s*\d{1,3}\s*[-–—]\s*$/i;
+
+export function withoutPageNumbers(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => !PAGE_NUMBER_LINE.test(line))
+    .join("\n");
+}
+
 export function clip(value: string, max: number): string {
-  const trimmed = value.replace(/\s+/g, " ").trim();
+  const trimmed = plainText(value).replace(/\s+/g, " ").trim();
   return trimmed.length > max ? trimmed.slice(0, max).trim() : trimmed;
 }
 
@@ -140,10 +182,11 @@ export function parseResumeMonth(value: string | undefined | null): string | und
     if (month) return `${yearMonth[1]}-${String(month).padStart(2, "0")}`;
   }
 
+  // A year alone stays a year: "2018" isn't "Jan 2018" (or "Dec 2018").
   const yearOnly = /^(\d{4})$/.exec(v);
   if (yearOnly) {
     const year = Number(yearOnly[1]);
-    if (year >= 1950 && year <= 2100) return `${yearOnly[1]}-01`;
+    if (year >= 1950 && year <= 2100) return yearOnly[1];
   }
 
   return undefined;
@@ -228,13 +271,18 @@ const LEVEL_SYNONYMS: Array<{ level: LanguageLevel; phrases: string[] }> = [
     level: "Professional",
     phrases: ["professional", "professional working", "working professional", "working proficiency", "b2"],
   },
+  // Not "proficiency": "Elementary proficiency" is Basic, not Proficient.
+  { level: "Proficient", phrases: ["proficient"] },
+  { level: "Advanced", phrases: ["advanced"] },
   { level: "Intermediate", phrases: ["intermediate", "conversational", "limited working", "b1"] },
   { level: "Basic", phrases: ["basic", "elementary", "beginner", "a1", "a2"] },
 ];
 
 export function parseLanguageLevel(value: string | undefined): LanguageLevel {
   const normalized = (value ?? "").toLowerCase().trim();
-  if ((LANGUAGE_LEVELS as readonly string[]).includes(value ?? "")) return value as LanguageLevel;
+  // The file's own word, when it's one of the levels, in any case.
+  const exact = LANGUAGE_LEVELS.find((level) => level.toLowerCase() === normalized);
+  if (exact) return exact;
   for (const group of LEVEL_SYNONYMS) {
     if (group.phrases.some((p) => normalized === p || normalized.includes(p))) return group.level;
   }
@@ -261,9 +309,31 @@ function asStringArray(value: unknown, maxLen: number, maxItems: number): string
   return out;
 }
 
+/** Splits a list on commas, semicolons, bars, bullets and line breaks — but
+ * not inside brackets ("React (Next.js, Redux)" is one skill) and not at a
+ * slash between words ("CI/CD", "UI/UX"); " / " with spaces still splits. */
+function splitTopLevel(value: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (ch === "(" || ch === "[" || ch === "{") depth++;
+    else if ((ch === ")" || ch === "]" || ch === "}") && depth > 0) depth--;
+    const slashBreak = ch === "/" && value[i - 1] === " " && value[i + 1] === " ";
+    if (depth === 0 && (/[\n,;|•●·]/.test(ch) || slashBreak)) {
+      parts.push(current);
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  parts.push(current);
+  return parts;
+}
+
 export function splitChips(value: string, maxLen = MAX_CHIP_LENGTH): string[] {
-  const parts = value
-    .split(/(?:\n+|[,;|•●·]|\/(?![/]))/)
+  const parts = splitTopLevel(value)
     .map((p) => clip(p.replace(/^[-–—*]\s*/, ""), maxLen))
     .filter(Boolean);
   const unique: string[] = [];
@@ -290,9 +360,11 @@ function normalizeExperience(value: unknown, maxItems = 16): Experience[] {
     const dates = parseDateRange(asString(item.dates ?? item.dateRange ?? ""));
     const current = item.current === true || dates.current === true;
     const bullets = asStringArray(item.bullets ?? item.highlights ?? item.responsibilities, MAX_BULLET_LENGTH, 12);
+    const location = optionalClip(item.location ?? item.city);
     out.push({
       company: company || role,
       role: role || company,
+      ...(location ? { location } : {}),
       startDate: parseResumeMonth(asString(item.startDate)) ?? dates.startDate ?? "",
       endDate: current ? undefined : (parseResumeMonth(asString(item.endDate)) ?? dates.endDate),
       current: current || undefined,
@@ -314,12 +386,23 @@ function normalizeEducation(value: unknown): Education[] {
     if (!institution && !degree) continue;
     const dates = parseDateRange(asString(item.dates ?? item.dateRange ?? ""));
     const grade = inferGrade(clip(asString(item.gpa ?? item.grade ?? item.cgpa ?? item.percentage), 40));
+    let startDate = parseResumeMonth(asString(item.startDate)) ?? dates.startDate ?? "";
+    let endDate = parseResumeMonth(asString(item.endDate)) ?? dates.endDate;
+    // An education entry with a start and no end reads "– Present". A degree
+    // with one date ("2018") is when it was finished, not an ongoing course:
+    // that date becomes both ends, which prints once. Only an explicit
+    // "Present"/current keeps it open.
+    const ongoing = item.current === true || dates.current === true || isPresentDate(asString(item.endDate));
+    if (!ongoing && (startDate || endDate) && !(startDate && endDate)) {
+      startDate = startDate || endDate!;
+      endDate = startDate;
+    }
     out.push({
       institution: institution || degree,
       degree: degree || institution,
       fieldOfStudy: optionalClip(item.fieldOfStudy ?? item.field ?? item.major),
-      startDate: parseResumeMonth(asString(item.startDate)) ?? dates.startDate ?? "",
-      endDate: parseResumeMonth(asString(item.endDate)) ?? dates.endDate,
+      startDate,
+      endDate: ongoing ? undefined : endDate,
       ...(grade ? { gpa: grade.gpa, ...(grade.gradeType ? { gradeType: grade.gradeType } : {}) } : {}),
       coursework: asStringArray(item.coursework ?? item.courses, MAX_CHIP_LENGTH, 12),
     });
@@ -600,7 +683,9 @@ function assignSection(sections: Partial<ResumeSections>, key: SectionKey, value
     case "skills":
     case "hobbies":
     case "softSkills": {
-      const items = asStringArray(value, MAX_CHIP_LENGTH, 40);
+      // Skills may fill every group the builder allows (12 × 40); a cap of
+      // 40 here silently dropped the tail of a long, grouped Skills section.
+      const items = asStringArray(value, MAX_CHIP_LENGTH, key === "skills" ? MAX_SKILL_GROUPS * MAX_SKILLS_PER_GROUP : 40);
       if (items.length) sections[key] = items;
       return;
     }
@@ -739,6 +824,7 @@ export function normalizeParsedResume(raw: unknown): ImportedResume {
   }
 
   redistributeJobs(sections);
+  if (sections.projects) sections.projects = sections.projects.map((p) => moveTechOutOfName(p, sections.skills ?? []));
 
   const skillGroups = importedSkillGroups(root.skillGroups ?? nested.skillGroups, sections.skills ?? []);
   if (skillGroups) sections.skills = flattenSkillGroups(skillGroups);
@@ -749,6 +835,24 @@ export function normalizeParsedResume(raw: unknown): ImportedResume {
     filled: filledTargetsOf(basicInfo, sections),
     ...(skillGroups ? { skillGroups } : {}),
   };
+}
+
+/** "Shop App (Next.js)" → name "Shop App", with Next.js in technologies.
+ * Only when every bracketed item reads as tech — already in the project's
+ * technologies or the skills, or shaped like a tool name (Next.js, C#, C++) —
+ * so "Thesis (Capstone)" keeps its name. */
+export function moveTechOutOfName(project: Project, skills: string[]): Project {
+  const match = /^(.+?)\s*\(([^()]+)\)$/.exec(project.name.trim());
+  if (!match) return project;
+  const items = splitChips(match[2]);
+  const known = new Set([...(project.technologies ?? []), ...skills].map((t) => t.toLowerCase()));
+  const isTech = (item: string) => known.has(item.toLowerCase()) || /[.#+]|js$/i.test(item);
+  if (!items.length || !items.every(isTech)) return project;
+  const technologies = [...(project.technologies ?? [])];
+  for (const item of items) {
+    if (!technologies.some((t) => t.toLowerCase() === item.toLowerCase())) technologies.push(item);
+  }
+  return { ...project, name: match[1].trim(), technologies };
 }
 
 /** Groups worth importing: at least one titled group with skills in it.
@@ -795,10 +899,12 @@ export function mergeImportedResumes(base: ImportedResume, overlay: ImportedResu
   // brought no skills, the base's skills and groups stand together.
   const skillGroups = hasSectionContent("skills", overlay.sections) ? overlay.skillGroups : base.skillGroups;
   if (skillGroups) sections.skills = flattenSkillGroups(skillGroups);
+  const reworded = overlay.reworded?.filter((key) => hasSectionContent(key as SectionKey, overlay.sections));
   return {
     basicInfo,
     sections,
     filled: filledTargetsOf(basicInfo, sections),
     ...(skillGroups ? { skillGroups } : {}),
+    ...(reworded?.length ? { reworded } : {}),
   };
 }

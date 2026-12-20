@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom";
 import { TextDecoder, TextEncoder } from "node:util";
+import { resetAiSourceForTests } from "./lib/aiSource";
 
 if (typeof globalThis.TextEncoder === "undefined") {
   globalThis.TextEncoder = TextEncoder as typeof globalThis.TextEncoder;
@@ -30,3 +31,9 @@ if (typeof window !== "undefined") {
     Element.prototype.scrollIntoView = function scrollIntoView() {};
   }
 }
+
+// Every AI button asks "free AI or your own key?" the first time. Tests start
+// as if the person already picked free AI; the chooser's own tests reset it.
+beforeEach(() => {
+  resetAiSourceForTests({ mode: "free", loaded: true });
+});

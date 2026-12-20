@@ -7,16 +7,33 @@ import { Button } from "@/components/ui/Button";
 import { FieldGroup, TextInput } from "@/components/ui/Field";
 import { AnimatedDownloadIcon, CheckIcon, SpinnerIcon } from "@/components/builder/AnimatedIcons";
 import { PreviewPane } from "@/components/builder/PreviewPane";
+import { getTheme } from "@/components/templates/shared/theme";
 import { useResumePdf } from "@/components/builder/useResumePdf";
 import { ADSENSE_SLOTS } from "@/lib/ads";
 import { persistCurrentResume } from "@/lib/persistResume";
-import { hasAnyResumeValue, isBasicInfoComplete, useBuilderStore, useResumeData } from "@/lib/store";
+import { resumeDownloadBlockedReason } from "@/lib/printable";
+import { hasAnyResumeValue, useBuilderStore, useResumeData } from "@/lib/store";
 import { showToast } from "@/lib/toast";
-import type { BasicInfo } from "@/lib/types";
 
 export function slugifyName(name: string, fallback = "resume"): string {
   const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
   return slug || fallback;
+}
+
+/** The ending added after the typed file name: the template's name, so
+ * downloading the same resume in several templates gives distinct files
+ * (jamie_rivera_atlas.pdf, jamie_rivera_ember.pdf) instead of the browser's
+ * "(1)", "(2)". Left out when the typed name already ends with it. */
+export function templateFileSuffix(baseName: string, templateId: string, fallback = "resume"): string {
+  const base = slugifyName(baseName, fallback);
+  const template = slugifyName(getTheme(templateId).name, "");
+  if (!template || base === template || base.endsWith(`_${template}`)) return ".pdf";
+  return `_${template}.pdf`;
+}
+
+/** The full download name: the typed (slugified) name plus the template suffix. */
+export function pdfFileName(baseName: string, templateId: string, fallback = "resume"): string {
+  return slugifyName(baseName, fallback) + templateFileSuffix(baseName, templateId, fallback);
 }
 
 /** How long the button holds its ✓ after a download before it resets. */
@@ -35,17 +52,8 @@ export function saveBlob(blob: Blob, fileName: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-function downloadBlockedReason(basicInfo: BasicInfo): string | undefined {
-  if (isBasicInfoComplete(basicInfo)) return undefined;
-  if (basicInfo.name.trim() && basicInfo.email.trim() && basicInfo.location.trim()) {
-    return "Fix the highlighted fields in Basic info before downloading.";
-  }
-  return "Fill in your name, email, and location in Basic info before downloading.";
-}
-
 export function ExportSection() {
   const getResumeData = useBuilderStore((s) => s.getResumeData);
-  const basicInfo = useBuilderStore((s) => s.basicInfo);
   const canDownload = useBuilderStore((s) =>
     hasAnyResumeValue({ basicInfo: s.basicInfo, photo: s.photo, sections: s.sections }),
   );
@@ -67,7 +75,7 @@ export function ExportSection() {
     window.clearTimeout(resetTimer.current);
     setPhase("building");
     try {
-      saveBlob(await pdf.latestBlob(), `${slugifyName(fileBaseName)}.pdf`);
+      saveBlob(await pdf.latestBlob(), pdfFileName(fileBaseName, data.templateId));
       setPhase("done");
       resetTimer.current = window.setTimeout(() => setPhase("idle"), DOWNLOADED_HOLD_MS);
     } catch {
@@ -78,7 +86,7 @@ export function ExportSection() {
 
   function handleDownloadPdf() {
     if (phase === "building") return;
-    const blocked = downloadBlockedReason(basicInfo);
+    const blocked = resumeDownloadBlockedReason(data);
     if (blocked) {
       showToast(blocked);
       return;
@@ -107,7 +115,9 @@ export function ExportSection() {
                 className="w-full min-w-0 sm:max-w-[220px]"
                 aria-label="File name"
               />
-              <span className="text-[12px] text-[var(--color-ink-faint)]">.pdf</span>
+              <span className="shrink-0 text-[12px] text-[var(--color-ink-faint)]">
+                {templateFileSuffix(fileBaseName, data.templateId)}
+              </span>
             </div>
           </FieldGroup>
 

@@ -1,71 +1,29 @@
-import { AI_LIMIT_MESSAGE, AI_MESSAGES, type AiErrorCode } from "./ai";
+import { AI_MESSAGES, type AiErrorCode } from "./ai";
+import { freeProviders } from "./aiConfig";
+import { aiRequest, chatCompletionBody, GROQ_URL, MISTRAL_URL, type AiTask } from "./aiTasks";
 
-/** Shared Groq rewrite used by the Next.js `next dev` route, the Cloudflare
- * Worker, and the Pages Function adapter. The API key never reaches the browser. */
+/** Shared AI rewrite used by the Next.js `next dev` route and the Cloudflare
+ * Worker. The API keys never reach the browser.
+ * Every provider here is a free tier: when one runs out it refuses with a 429,
+ * and the next one in the chain answers instead. */
 
-export const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 export const DEFAULT_MODEL = "openai/gpt-oss-120b";
-/** Suggestions offer 20 points and "Add all" puts every one on the role.
- * The rewrite has to accept that set; 12 was rejecting a full suggestion
- * list with an error that said the role had no bullets. */
-export const MAX_BULLETS = 20;
-/** Suggestion lines stay short. The form itself allows 400, matching
- * MAX_BULLET_LENGTH in validation.ts, and the rewrite must too. */
-export const MAX_BULLET_LEN = 300;
-export const MAX_REWRITE_BULLET_LEN = 400;
-export const SUGGESTION_COUNT = 20;
-/** Matches `MAX_FIELD_LENGTH` in validation.ts. */
-export const MAX_ROLE_LEN = 200;
-export const MAX_SUMMARY_LEN = 800;
-/** Matches `MAX_DESCRIPTION_LENGTH` in validation.ts. */
-export const MAX_PROJECT_DESCRIPTION_LEN = 600;
-/** One cover letter paragraph — the opening, the "why", the close. */
-export const MAX_LETTER_PARAGRAPH_LEN = 1200;
+/** Groq limits each model separately, so each one is its own free allowance. */
+export const GROQ_FALLBACK_MODELS = ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"] as const;
+/** Standard models on purpose: Mistral's training opt-out doesn't cover Labs
+ * or Preview models. The free plan allows the Ministral models (Small and
+ * Medium answer 0 requests a minute there), each with its own limit. */
+export const DEFAULT_MISTRAL_MODEL = "ministral-14b-latest";
+export const MISTRAL_FALLBACK_MODELS = ["ministral-8b-latest"] as const;
 
 export interface OptimizeEnv {
+  /** Which free providers run, in order (see lib/aiConfig.ts). */
+  AI_PROVIDERS?: string;
   GROQ_API_KEY?: string;
   GROQ_MODEL?: string;
+  MISTRAL_API_KEY?: string;
+  MISTRAL_MODEL?: string;
 }
-
-const BULLETS_SYSTEM_PROMPT =
-  "You rewrite resume experience bullets to be ATS-friendly: strong action verbs, " +
-  "one concise line each (under ~20 words), plain text with no markdown or special " +
-  "characters. Keep any numbers already present; never invent facts, metrics, or " +
-  "outcomes that aren't implied by the input. Return exactly as many bullets as " +
-  'given, same order, as strict JSON: {"bullets": ["...", ...]}.';
-
-const SUGGEST_SYSTEM_PROMPT =
-  "You suggest resume experience bullets for a job title. Write exactly 20 " +
-  "distinct bullets covering the core duties, tools, collaboration, and " +
-  "achievements typical of that role. Each starts with a strong past-tense " +
-  "action verb, is one line under ~22 words, plain text with no markdown and no " +
-  "first-person pronouns. Never invent employers, product names, or specific " +
-  "numbers; where a metric would help, use a placeholder like [X]% or [N] for " +
-  'the user to fill in. Return strict JSON: {"bullets": ["...", ...]}.';
-
-const SUMMARY_SYSTEM_PROMPT =
-  "You rewrite a professional resume summary to be ATS-friendly: 2–4 concise " +
-  "sentences, plain text, no markdown, no first-person pronouns (no I/me/my). " +
-  "Keep any numbers already present; never invent employers, titles, skills, " +
-  "metrics, or outcomes that aren't implied by the input. Stay under 800 " +
-  'characters. Return strict JSON: {"summary": "..."}.';
-
-const PROJECT_SYSTEM_PROMPT =
-  "You rewrite a resume project description to be ATS-friendly: 1–3 concise " +
-  "sentences, plain text, no markdown, no first-person pronouns (no I/me/my). " +
-  "Lead with what was built and the impact; weave in technologies already " +
-  "listed when they fit naturally. Keep any numbers already present; never " +
-  "invent features, metrics, or outcomes that aren't implied by the input. " +
-  "Stay under 600 characters. Return strict JSON: {\"description\": \"...\"}.";
-
-const COVER_LETTER_SYSTEM_PROMPT =
-  "You rewrite ONE paragraph of a cover letter to be clear, confident, and " +
-  "specific. First person (I/me/my) is expected here, unlike resume text. Keep " +
-  "a warm, professional tone; plain text with no markdown, no greeting or " +
-  "sign-off, and no placeholders like [Company]. Keep every fact and number " +
-  "already present; never invent employers, skills, metrics, or outcomes that " +
-  "aren't implied by the input. Keep it a similar length to the input and under " +
-  '1200 characters. Return strict JSON: {"text": "..."}.';
 
 /** A failed rewrite: the HTTP status, a stable `code` the browser branches on,
  * and the user-facing `error` message shown in the toast. */
@@ -85,188 +43,73 @@ export function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-export function parseBullets(content: string | undefined): string[] | null {
-  if (!content) return null;
-  const jsonText = extractJsonObject(content);
-  if (!jsonText) return null;
-  try {
-    const parsed = JSON.parse(jsonText) as { bullets?: unknown };
-    if (!Array.isArray(parsed.bullets)) return null;
-    const bullets = parsed.bullets.filter((b): b is string => typeof b === "string" && b.trim().length > 0);
-    return bullets.length > 0 ? bullets.map((b) => b.trim()) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function parseSummary(content: string | undefined): string | null {
-  if (!content) return null;
-  const jsonText = extractJsonObject(content);
-  if (!jsonText) return null;
-  try {
-    const parsed = JSON.parse(jsonText) as { summary?: unknown };
-    if (typeof parsed.summary !== "string") return null;
-    const text = parsed.summary.trim();
-    if (!text) return null;
-    return text.length > MAX_SUMMARY_LEN ? text.slice(0, MAX_SUMMARY_LEN) : text;
-  } catch {
-    return null;
-  }
-}
-
-export function parseProjectDescription(content: string | undefined): string | null {
-  if (!content) return null;
-  const jsonText = extractJsonObject(content);
-  if (!jsonText) return null;
-  try {
-    const parsed = JSON.parse(jsonText) as { description?: unknown };
-    if (typeof parsed.description !== "string") return null;
-    const text = parsed.description.trim();
-    if (!text) return null;
-    return text.length > MAX_PROJECT_DESCRIPTION_LEN ? text.slice(0, MAX_PROJECT_DESCRIPTION_LEN) : text;
-  } catch {
-    return null;
-  }
-}
-
-export function parseCoverLetterText(content: string | undefined): string | null {
-  if (!content) return null;
-  const jsonText = extractJsonObject(content);
-  if (!jsonText) return null;
-  try {
-    const parsed = JSON.parse(jsonText) as { text?: unknown };
-    if (typeof parsed.text !== "string") return null;
-    const text = parsed.text.trim();
-    if (!text) return null;
-    return text.length > MAX_LETTER_PARAGRAPH_LEN ? text.slice(0, MAX_LETTER_PARAGRAPH_LEN) : text;
-  } catch {
-    return null;
-  }
-}
-
-export function extractJsonObject(content: string): string | null {
-  const trimmed = content.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = (fenced ? fenced[1] : trimmed).trim();
-  const start = candidate.indexOf("{");
-  const end = candidate.lastIndexOf("}");
-  if (start === -1 || end <= start) return null;
-  return candidate.slice(start, end + 1);
-}
-
-export function parseExperienceBody(body: unknown): { role: string; company: string; bullets: string[] } | { error: string } {
-  const { role, company, bullets } = (body ?? {}) as { role?: unknown; company?: unknown; bullets?: unknown };
-  const cleanBullets = Array.isArray(bullets)
-    ? bullets
-        .filter((b): b is string => typeof b === "string")
-        .map((b) => b.trim())
-        .filter((b) => b.length > 0 && b.length <= MAX_REWRITE_BULLET_LEN)
-    : [];
-  if (typeof role !== "string" || typeof company !== "string" || cleanBullets.length === 0) {
-    return { error: "Add at least one bullet to this role (up to 20, each under 400 characters), then try the AI rewrite." };
-  }
-  if (cleanBullets.length > MAX_BULLETS) {
-    return { error: "ATS rewrite handles up to 20 bullets for one role. Remove a few, then try again." };
-  }
-  return { role, company, bullets: cleanBullets };
-}
-
-export function parseSuggestBody(body: unknown): { role: string; company: string } | { error: string } {
-  const { role, company } = (body ?? {}) as { role?: unknown; company?: unknown };
-  if (typeof role !== "string" || role.trim().length === 0 || role.length > MAX_ROLE_LEN) {
-    return { error: "Enter your role or title first, then ask for suggested points." };
-  }
-  const cleanCompany = typeof company === "string" ? company.trim().slice(0, MAX_ROLE_LEN) : "";
-  return { role: role.trim(), company: cleanCompany };
-}
-
-export function parseSummaryBody(body: unknown): { summary: string } | { error: string } {
-  const { summary } = (body ?? {}) as { summary?: unknown };
-  if (typeof summary !== "string" || summary.trim().length === 0 || summary.length > MAX_SUMMARY_LEN) {
-    return { error: "Write your summary first (up to 800 characters), then try the AI rewrite." };
-  }
-  return { summary: summary.trim() };
-}
-
-export function parseProjectBody(
-  body: unknown,
-): { name: string; description: string; technologies: string[] } | { error: string } {
-  const { name, description, technologies } = (body ?? {}) as {
-    name?: unknown;
-    description?: unknown;
-    technologies?: unknown;
-  };
-  if (
-    typeof name !== "string" ||
-    typeof description !== "string" ||
-    description.trim().length === 0 ||
-    description.length > MAX_PROJECT_DESCRIPTION_LEN
-  ) {
-    return { error: "Add a project description (up to 600 characters), then try the AI rewrite." };
-  }
-  const techs = Array.isArray(technologies)
-    ? technologies.filter((t): t is string => typeof t === "string" && t.trim().length > 0).map((t) => t.trim())
-    : [];
-  return { name: name.trim(), description: description.trim(), technologies: techs };
-}
-
-export interface CoverLetterInput {
-  section: string;
-  text: string;
-  position?: string;
-  company?: string;
-}
-
-/** `position` and `company` are optional context — a blank one is dropped
- * rather than sent as an empty line. */
-export function parseCoverLetterBody(body: unknown): CoverLetterInput | { error: string } {
-  const { section, text, position, company } = (body ?? {}) as {
-    section?: unknown;
-    text?: unknown;
-    position?: unknown;
-    company?: unknown;
-  };
-  if (
-    typeof section !== "string" ||
-    typeof text !== "string" ||
-    text.trim().length === 0 ||
-    text.length > MAX_LETTER_PARAGRAPH_LEN
-  ) {
-    return { error: "Write this paragraph first (up to 1200 characters), then try the AI rewrite." };
-  }
-  const cleaned: CoverLetterInput = { section: section.trim(), text: text.trim() };
-  if (typeof position === "string" && position.trim()) cleaned.position = position.trim();
-  if (typeof company === "string" && company.trim()) cleaned.company = company.trim();
-  return cleaned;
-}
-
-export interface GroqChatOptions {
+export interface AiChatOptions<T> {
   temperature?: number;
   maxCompletionTokens?: number;
-  /** Setup hint logged (never shown to users) when GROQ_API_KEY is missing. */
+  /** Setup hint logged (never shown to users) when no AI key is set at all. */
   missingKeyError?: string;
+  /** "groq" keeps a request on Groq's models only (bullet suggestions, which
+   * have a built-in library to fall back on instead). */
+  providers?: "all" | "groq";
+  /** Off for resume import (a whole resume is too personal to keep around)
+   * and for suggestions ("Get new points" has to ask again). */
+  cache?: boolean;
+  /** Reads the answer, or returns null when it can't be used. An unusable
+   * answer is retried once, then the next provider is asked; it's never
+   * cached. */
+  read: (content: string) => T | null;
 }
 
-/** gpt-oss models spend part of `max_completion_tokens` reasoning before they
- * answer. At the old 400-token cap a long summary ran out mid-answer and Groq
- * rejected it (`json_validate_failed`); low effort plus headroom fixes that. */
-const REASONING_MODEL = /gpt-oss/i;
-const DEFAULT_MAX_COMPLETION_TOKENS = 1500;
+interface AiProvider {
+  name: "groq" | "mistral";
+  url: string;
+  apiKey: string;
+  model: string;
+}
 
-/** Pulls Groq's own error code/message out of a failed response for logging. */
-async function groqErrorDetail(res: Response): Promise<{ code?: string; message?: string }> {
+/** The free chain: every model of each provider `AI_PROVIDERS` names, in
+ * that order (Groq, then Mistral, by default). A provider without its key
+ * is left out. */
+export function aiProviders(env: OptimizeEnv, scope: "all" | "groq" = "all"): AiProvider[] {
+  const setups = {
+    groq: { url: GROQ_URL, apiKey: env.GROQ_API_KEY, models: [env.GROQ_MODEL || DEFAULT_MODEL, DEFAULT_MODEL, ...GROQ_FALLBACK_MODELS] },
+    mistral: {
+      url: MISTRAL_URL,
+      apiKey: env.MISTRAL_API_KEY,
+      models: [env.MISTRAL_MODEL || DEFAULT_MISTRAL_MODEL, DEFAULT_MISTRAL_MODEL, ...MISTRAL_FALLBACK_MODELS],
+    },
+  };
+  return freeProviders(env.AI_PROVIDERS)
+    .filter((name) => scope === "all" || name === scope)
+    .flatMap((name) => {
+      const { url, apiKey, models } = setups[name];
+      return apiKey ? [...new Set(models)].map((model) => ({ name, url, apiKey, model })) : [];
+    });
+}
+
+/** Pulls the provider's own error code/message out of a failed response for
+ * logging. Groq nests them under `error`; Mistral puts them at the top. */
+async function providerErrorDetail(res: Response): Promise<{ code?: string; message?: string }> {
   try {
-    const body = (await res.json()) as { error?: { code?: string; message?: string } };
-    return { code: body.error?.code, message: body.error?.message };
+    const body = (await res.json()) as { error?: { code?: string; message?: string }; code?: unknown; message?: unknown };
+    const code = body.error?.code ?? (typeof body.code === "string" ? body.code : undefined);
+    const message = body.error?.message ?? (typeof body.message === "string" ? body.message : undefined);
+    return { code, message };
   } catch {
     return {};
   }
 }
 
-/** Sorts a Groq HTTP failure into something the user can act on. */
+const isPerMinuteLimit = (text: string) => text.includes("rate_limit") || text.includes("tokens per minute");
+
+/** Sorts a provider's HTTP failure into something the user can act on. */
 export function classifyGroqFailure(status: number, detail: { code?: string; message?: string }): AiFailure {
-  if (status === 429) return fail(429, "quota", AI_LIMIT_MESSAGE);
+  if (status === 429) return fail(429, "quota");
   const text = `${detail.code ?? ""} ${detail.message ?? ""}`.toLowerCase();
+  // Groq answers 413 when one request is bigger than a model's free
+  // tokens-per-minute budget. Another model may take it, so it's a limit,
+  // not text that's too long for everyone.
+  if (isPerMinuteLimit(text)) return fail(429, "quota");
   if (text.includes("json_validate_failed") || text.includes("max completion tokens") || text.includes("max_tokens")) {
     return fail(502, "incomplete");
   }
@@ -281,140 +124,215 @@ export function classifyGroqFailure(status: number, detail: { code?: string; mes
  * into a result instead of an error toast. */
 const RETRYABLE: ReadonlySet<AiFailure["code"]> = new Set(["incomplete", "malformed"]);
 
-export async function callGroqChat(
-  env: OptimizeEnv,
-  system: string,
-  user: string,
-  options: GroqChatOptions = {},
-): Promise<{ content: string } | AiFailure> {
-  const first = await callGroqChatOnce(env, system, user, options);
-  if ("content" in first || !RETRYABLE.has(first.code)) return first;
-  return callGroqChatOnce(env, system, user, options);
+/** The next provider would refuse these too, so the chain stops on them. */
+const FINAL: ReadonlySet<AiFailure["code"]> = new Set(["invalid", "too_long"]);
+
+/** A 429 that clears within this long is a per-minute limit, not a used-up
+ * day: the browser is told "busy", so it doesn't hide the button for hours. */
+const SHORT_WAIT_MS = 2 * 60_000;
+/** How long a refusing provider is skipped when it doesn't say. */
+const DEFAULT_COOLDOWN_MS = 5 * 60_000;
+const MAX_COOLDOWN_MS = 60 * 60_000;
+
+/** Per warm isolate, like the throttle: it saves calling a provider that just
+ * refused, but the chain works the same when an isolate starts empty. */
+const cooling = new Map<string, { until: number; reason: "quota" | "unavailable"; short: boolean }>();
+const providerKey = (provider: AiProvider) => `${provider.name}:${provider.model}`;
+
+/** The same text sent twice (a double click, a second "Make ATS-friendly")
+ * gets the first answer back instead of spending the free allowance again. */
+const ANSWER_TTL_MS = 30 * 60_000;
+const MAX_ANSWERS = 100;
+const answers = new Map<string, { content: string; at: number }>();
+
+function readAnswer(key: string, now: number): string | null {
+  const hit = answers.get(key);
+  if (!hit) return null;
+  if (now - hit.at > ANSWER_TTL_MS) {
+    answers.delete(key);
+    return null;
+  }
+  return hit.content;
 }
 
-async function callGroqChatOnce(
+function writeAnswer(key: string, content: string, now: number): void {
+  answers.delete(key);
+  answers.set(key, { content, at: now });
+  // Maps keep insertion order, so the first key is the oldest answer.
+  if (answers.size > MAX_ANSWERS) answers.delete(answers.keys().next().value as string);
+}
+
+export function resetAiStateForTests(): void {
+  cooling.clear();
+  answers.clear();
+}
+
+type ProviderResult<T> = { content: string; value: T } | (AiFailure & { waitMs?: number });
+
+/** Seconds from a `retry-after` header, when the provider sent one. */
+function retryAfterMs(res: Response): number | undefined {
+  const header = res.headers?.get?.("retry-after");
+  if (!header) return undefined;
+  const value = Number(header);
+  return Number.isFinite(value) && value >= 0 ? value * 1000 : undefined;
+}
+
+/** Tries each free provider in turn until one answers. Running out of one is
+ * normal and silent; the user only hears about it when every one is out. */
+export async function callAiChat<T>(
   env: OptimizeEnv,
   system: string,
   user: string,
-  options: GroqChatOptions,
-): Promise<{ content: string } | AiFailure> {
-  if (!env.GROQ_API_KEY) {
+  options: AiChatOptions<T>,
+): Promise<{ content: string; value: T } | AiFailure> {
+  const scope = options.providers ?? "all";
+  const providers = aiProviders(env, scope);
+  if (providers.length === 0) {
     // The setup hint is for whoever runs the site, not for the person
     // writing a resume — it goes to the logs, the toast stays plain.
     console.error(
-      options.missingKeyError ??
-        "AI optimization isn't configured. Add GROQ_API_KEY to .env.local (local) or as a Cloudflare Worker secret (production).",
+      freeProviders(env.AI_PROVIDERS).length === 0
+        ? "Free AI is off: AI_PROVIDERS is empty."
+        : (options.missingKeyError ??
+            "AI optimization isn't configured. Add GROQ_API_KEY (and optionally MISTRAL_API_KEY) to .env.local (local) or as Cloudflare Worker secrets (production)."),
     );
     return fail(503, "not_configured");
   }
 
-  const model = env.GROQ_MODEL || DEFAULT_MODEL;
-  let groqRes: Response;
+  const cacheKey =
+    options.cache === false ? null : JSON.stringify([scope, system, user, options.temperature, options.maxCompletionTokens]);
+  if (cacheKey) {
+    const cached = readAnswer(cacheKey, Date.now());
+    const value = cached === null ? null : options.read(cached);
+    if (cached !== null && value !== null) return { content: cached, value };
+  }
+
+  let transient: AiFailure | null = null;
+  let unavailable: AiFailure | null = null;
+  let limited = false;
+  let shortWait = false;
+  for (const provider of providers) {
+    const key = providerKey(provider);
+    const cool = cooling.get(key);
+    if (cool && Date.now() < cool.until) {
+      // Skipped for the reason it last refused: a rejected key isn't the
+      // free limit, so it mustn't make the browser hide AI for hours.
+      if (cool.reason === "quota") {
+        limited = true;
+        shortWait ||= cool.short;
+      } else {
+        unavailable ??= fail(503, "unavailable");
+      }
+      continue;
+    }
+
+    const result = await callProviderWithRetry(provider, system, user, options);
+    if ("content" in result) {
+      cooling.delete(key);
+      if (cacheKey) writeAnswer(cacheKey, result.content, Date.now());
+      return result;
+    }
+    const { waitMs, ...failure } = result;
+    if (FINAL.has(failure.code)) return failure;
+    if (failure.code === "quota") {
+      const short = waitMs !== undefined && waitMs <= SHORT_WAIT_MS;
+      cooling.set(key, {
+        until: Date.now() + Math.min(waitMs ?? DEFAULT_COOLDOWN_MS, MAX_COOLDOWN_MS),
+        reason: "quota",
+        short,
+      });
+      limited = true;
+      shortWait ||= short;
+    } else if (failure.code === "unavailable") {
+      // A rejected key or a retired model won't fix itself on the next click.
+      cooling.set(key, { until: Date.now() + DEFAULT_COOLDOWN_MS, reason: "unavailable", short: false });
+      unavailable = failure;
+    } else {
+      transient = failure;
+    }
+  }
+
+  // A busy or unreachable provider is worth another try soon; that beats
+  // telling the user the free limit is used up.
+  if (transient) return transient;
+  if (limited) {
+    if (shortWait) return fail(503, "busy");
+    // Only part of the chain was asked, so the shared limit isn't used up:
+    // the browser must keep the other AI buttons up.
+    return scope === "all" ? fail(429, "quota") : fail(503, "unavailable");
+  }
+  return unavailable ?? fail(503, "unavailable");
+}
+
+async function callProviderWithRetry<T>(
+  provider: AiProvider,
+  system: string,
+  user: string,
+  options: AiChatOptions<T>,
+): Promise<ProviderResult<T>> {
+  const first = await callProvider(provider, system, user, options);
+  if ("content" in first || !RETRYABLE.has(first.code)) return first;
+  return callProvider(provider, system, user, options);
+}
+
+async function callProvider<T>(
+  provider: AiProvider,
+  system: string,
+  user: string,
+  options: AiChatOptions<T>,
+): Promise<ProviderResult<T>> {
+  const body = chatCompletionBody(provider.name, provider.model, {
+    system,
+    user,
+    temperature: options.temperature,
+    maxTokens: options.maxCompletionTokens,
+  });
+
+  let res: Response;
   try {
-    groqRes = await fetch(GROQ_URL, {
+    res = await fetch(provider.url, {
       method: "POST",
-      headers: { authorization: `Bearer ${env.GROQ_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-        response_format: { type: "json_object" },
-        temperature: options.temperature ?? 0.4,
-        max_completion_tokens: options.maxCompletionTokens ?? DEFAULT_MAX_COMPLETION_TOKENS,
-        ...(REASONING_MODEL.test(model) ? { reasoning_effort: "low" } : {}),
-      }),
+      headers: { authorization: `Bearer ${provider.apiKey}`, "content-type": "application/json" },
+      body: JSON.stringify(body),
     });
   } catch (err) {
-    console.error("[groq] request failed", err);
+    console.error(`[${provider.name}] request failed`, provider.model, err);
     return fail(503, "unreachable");
   }
 
-  if (!groqRes.ok) {
-    const detail = await groqErrorDetail(groqRes);
-    console.error("[groq] error", groqRes.status, detail.code ?? "", detail.message ?? "");
-    return classifyGroqFailure(groqRes.status, detail);
+  if (!res.ok) {
+    const detail = await providerErrorDetail(res);
+    console.error(`[${provider.name}] error`, res.status, detail.code ?? "", detail.message ?? "");
+    const failure = classifyGroqFailure(res.status, detail);
+    const text = `${detail.code ?? ""} ${detail.message ?? ""}`.toLowerCase();
+    // Mistral's free limits are per second and per minute and it sends no
+    // retry-after; Groq's "too large for this minute" clears within a minute.
+    const perMinute = failure.code === "quota" && (provider.name === "mistral" || isPerMinuteLimit(text));
+    return { ...failure, waitMs: retryAfterMs(res) ?? (perMinute ? 60_000 : undefined) };
   }
 
-  const data = (await groqRes.json()) as { choices?: { message?: { content?: string } }[] };
+  const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const content = data.choices?.[0]?.message?.content;
-  if (!content) return fail(502, "malformed");
-  return { content };
+  const value = content ? options.read(content) : null;
+  if (!content || value === null) return fail(502, "malformed");
+  return { content, value };
 }
 
-export async function rewriteBulletsWithGroq(
+/** Runs one task through the free chain; the answer is read once. */
+export async function runTask<T>(
   env: OptimizeEnv,
-  input: { role: string; company: string; bullets: string[] },
-): Promise<{ bullets: string[] } | AiFailure> {
-  const userPrompt = `Role: ${input.role || "Unknown role"}\nCompany: ${input.company || "Unknown company"}\nBullets:\n${input.bullets
-    .map((b, i) => `${i + 1}. ${b}`)
-    .join("\n")}`;
-  const result = await callGroqChat(env, BULLETS_SYSTEM_PROMPT, userPrompt);
-  if ("error" in result) return result;
-  const parsedBullets = parseBullets(result.content);
-  if (!parsedBullets) return fail(502, "malformed");
-  return { bullets: parsedBullets };
-}
-
-export async function suggestBulletsWithGroq(
-  env: OptimizeEnv,
-  input: { role: string; company: string },
-): Promise<{ bullets: string[] } | AiFailure> {
-  const userPrompt = `Role: ${input.role}` + (input.company ? `\nCompany: ${input.company}` : "");
-  const result = await callGroqChat(env, SUGGEST_SYSTEM_PROMPT, userPrompt, {
-    temperature: 0.6,
-    maxCompletionTokens: 3000,
+  task: AiTask<T>,
+  missingKeyError?: string,
+): Promise<{ value: T } | AiFailure> {
+  const result = await callAiChat(env, task.system, task.user, {
+    temperature: task.temperature,
+    maxCompletionTokens: task.maxTokens,
+    providers: task.providers,
+    cache: task.cache,
+    read: task.parse,
+    missingKeyError,
   });
-  if ("error" in result) return result;
-  const parsed = parseBullets(result.content);
-  if (!parsed) return fail(502, "malformed");
-  const unique = [...new Set(parsed.filter((b) => b.length <= MAX_BULLET_LEN))].slice(0, SUGGESTION_COUNT);
-  if (unique.length === 0) return fail(502, "malformed");
-  return { bullets: unique };
-}
-
-export async function rewriteSummaryWithGroq(
-  env: OptimizeEnv,
-  input: { summary: string },
-): Promise<{ summary: string } | AiFailure> {
-  const result = await callGroqChat(env, SUMMARY_SYSTEM_PROMPT, `Summary:\n${input.summary}`);
-  if ("error" in result) return result;
-  const parsed = parseSummary(result.content);
-  if (!parsed) return fail(502, "malformed");
-  return { summary: parsed };
-}
-
-export async function rewriteProjectWithGroq(
-  env: OptimizeEnv,
-  input: { name: string; description: string; technologies: string[] },
-): Promise<{ description: string } | AiFailure> {
-  const techLine = input.technologies.length > 0 ? input.technologies.join(", ") : "(none listed)";
-  const userPrompt =
-    `Project: ${input.name || "Untitled project"}\n` +
-    `Technologies: ${techLine}\n` +
-    `Description:\n${input.description}`;
-  const result = await callGroqChat(env, PROJECT_SYSTEM_PROMPT, userPrompt);
-  if ("error" in result) return result;
-  const parsed = parseProjectDescription(result.content);
-  if (!parsed) return fail(502, "malformed");
-  return { description: parsed };
-}
-
-export async function rewriteCoverLetterWithGroq(
-  env: OptimizeEnv,
-  input: CoverLetterInput,
-): Promise<{ text: string } | AiFailure> {
-  const userPrompt =
-    `Paragraph purpose: ${input.section || "Cover letter paragraph"}\n` +
-    (input.position ? `Position: ${input.position}\n` : "") +
-    (input.company ? `Company: ${input.company}\n` : "") +
-    `Paragraph:\n${input.text}`;
-  const result = await callGroqChat(env, COVER_LETTER_SYSTEM_PROMPT, userPrompt);
-  if ("error" in result) return result;
-  const parsed = parseCoverLetterText(result.content);
-  if (!parsed) return fail(502, "malformed");
-  return { text: parsed };
+  return "error" in result ? result : { value: result.value };
 }
 
 export async function handleOptimizePost(request: Request, env: OptimizeEnv): Promise<Response> {
@@ -425,43 +343,8 @@ export async function handleOptimizePost(request: Request, env: OptimizeEnv): Pr
     return jsonResponse({ error: AI_MESSAGES.invalid, code: "invalid" }, 400);
   }
 
-  const kind = (body as { kind?: unknown } | null)?.kind;
-  if (kind === "summary") {
-    const parsed = parseSummaryBody(body);
-    if ("error" in parsed) return jsonResponse({ error: parsed.error, code: "invalid" }, 400);
-    const result = await rewriteSummaryWithGroq(env, parsed);
-    if ("error" in result) return failureResponse(result);
-    return jsonResponse({ summary: result.summary }, 200);
-  }
-
-  if (kind === "suggest") {
-    const parsed = parseSuggestBody(body);
-    if ("error" in parsed) return jsonResponse({ error: parsed.error, code: "invalid" }, 400);
-    const result = await suggestBulletsWithGroq(env, parsed);
-    if ("error" in result) return failureResponse(result);
-    return jsonResponse({ bullets: result.bullets }, 200);
-  }
-
-  if (kind === "project") {
-    const parsed = parseProjectBody(body);
-    if ("error" in parsed) return jsonResponse({ error: parsed.error, code: "invalid" }, 400);
-    const result = await rewriteProjectWithGroq(env, parsed);
-    if ("error" in result) return failureResponse(result);
-    return jsonResponse({ description: result.description }, 200);
-  }
-
-  if (kind === "coverLetter") {
-    const parsed = parseCoverLetterBody(body);
-    if ("error" in parsed) return jsonResponse({ error: parsed.error, code: "invalid" }, 400);
-    const result = await rewriteCoverLetterWithGroq(env, parsed);
-    if ("error" in result) return failureResponse(result);
-    return jsonResponse({ text: result.text }, 200);
-  }
-
-  const parsed = parseExperienceBody(body);
+  const parsed = aiRequest(body);
   if ("error" in parsed) return jsonResponse({ error: parsed.error, code: "invalid" }, 400);
-
-  const result = await rewriteBulletsWithGroq(env, parsed);
-  if ("error" in result) return failureResponse(result);
-  return jsonResponse({ bullets: result.bullets }, 200);
+  const result = await runTask(env, parsed.task);
+  return "error" in result ? failureResponse(result) : jsonResponse({ [parsed.field]: result.value }, 200);
 }

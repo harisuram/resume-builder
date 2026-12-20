@@ -184,8 +184,9 @@ describe("CoverLetterShell", () => {
   });
 
   describe("download step", () => {
+    // Recipient filled in: these tests are about paragraphs and templates.
     async function openDownload(letter: Partial<CoverLetterData> = {}) {
-      savedLetter(letter);
+      savedLetter({ company: "Acme", position: "Engineer", ...letter });
       await renderWithResume();
       await userEvent.click(nav().getByRole("button", { name: "Download" }));
       await screen.findByRole("heading", { name: "Preview & download" });
@@ -194,7 +195,7 @@ describe("CoverLetterShell", () => {
     it("won't download a letter with no paragraphs", async () => {
       await openDownload();
       await userEvent.click(screen.getByRole("button", { name: "Download PDF" }));
-      expect(toasts()).toContain("Write at least one paragraph before downloading.");
+      expect(toasts()).toContain("Write at least one paragraph to download.");
       expect(saved).toEqual([]);
     });
 
@@ -207,7 +208,7 @@ describe("CoverLetterShell", () => {
       expect(screen.getByLabelText("File name")).toHaveValue("alexandra_montgomery_whitfield_cover_letter");
       await userEvent.click(screen.getByRole("button", { name: "Download PDF" }));
 
-      await waitFor(() => expect(saved).toEqual([{ download: "alexandra_montgomery_whitfield_cover_letter.pdf" }]));
+      await waitFor(() => expect(saved).toEqual([{ download: "alexandra_montgomery_whitfield_cover_letter_atlas.pdf" }]));
       const [data, , letter] = mockRender.mock.calls.at(-1)!;
       expect(data.templateId).toBe(makeFullResumeData().templateId);
       expect(letter).toMatchObject({ subject: "Re: Designer", paragraphs: ["Hello there."] });
@@ -224,6 +225,9 @@ describe("CoverLetterShell", () => {
       expect(useBuilderStore.getState().templateId).toBe(resumeTemplate);
       expect(loadCoverLetter()?.templateId).toBe("ledger");
       await waitFor(() => expect(mockRender.mock.calls.at(-1)![0].templateId).toBe("ledger"));
+      // The download is named for the letter's own template.
+      await userEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+      await waitFor(() => expect(saved.at(-1)).toEqual({ download: "alexandra_montgomery_whitfield_cover_letter_ledger.pdf" }));
 
       await userEvent.click(screen.getAllByRole("button", { name: /Match my resume/ })[0]);
       expect(useCoverLetterStore.getState().letter.templateId).toBeNull();

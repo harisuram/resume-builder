@@ -1,7 +1,11 @@
 /**
  * @jest-environment node
  */
-import { handleImportPost, parseImportBody, parseImportedResumeContent } from "./importServer";
+import { handleImportPost, parseImportBody } from "./importServer";
+import { parseImportedResumeContent } from "./resumeImport/aiTask";
+import { resetAiStateForTests } from "./optimizeServer";
+
+beforeEach(() => resetAiStateForTests());
 
 describe("parseImportBody", () => {
   it("accepts a long enough string and rejects junk", () => {
@@ -80,5 +84,44 @@ describe("handleImportPost", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { resume: { sections: { experience: unknown[] } } };
     expect(body.resume.sections.experience).toHaveLength(1);
+  });
+
+  const importRequest = () =>
+    new Request("http://localhost/api/import", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text: "Jamie\nAustin, TX\nWork History\nEng at Acme\n- Shipped" }),
+    });
+  const resumeReply = {
+    ok: true,
+    status: 200,
+    json: async () => ({
+      choices: [{ message: { content: JSON.stringify({ basicInfo: { name: "Jamie", email: "jamie@example.com" } }) } }],
+    }),
+  };
+  const outOfQuota = { ok: false, status: 429, json: async () => ({}) };
+
+  it("reads the resume with Mistral when every Groq model is out", async () => {
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(outOfQuota)
+      .mockResolvedValueOnce(outOfQuota)
+      .mockResolvedValueOnce(outOfQuota)
+      .mockResolvedValueOnce(resumeReply);
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const res = await handleImportPost(importRequest(), { GROQ_API_KEY: "gsk_test", MISTRAL_API_KEY: "mistral_test" });
+    expect(res.status).toBe(200);
+    expect(fetchMock.mock.calls[3][0]).toBe("https://api.mistral.ai/v1/chat/completions");
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body as string).max_tokens).toBe(6000);
+  });
+
+  it("never keeps a resume in the answer cache", async () => {
+    const fetchMock = jest.fn().mockResolvedValue(resumeReply);
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await handleImportPost(importRequest(), { GROQ_API_KEY: "gsk_test" });
+    await handleImportPost(importRequest(), { GROQ_API_KEY: "gsk_test" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

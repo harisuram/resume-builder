@@ -33,8 +33,11 @@ const worker = {
     }
 
     return handler(request, {
+      AI_PROVIDERS: env.AI_PROVIDERS,
       GROQ_API_KEY: env.GROQ_API_KEY,
       GROQ_MODEL: env.GROQ_MODEL,
+      MISTRAL_API_KEY: env.MISTRAL_API_KEY,
+      MISTRAL_MODEL: env.MISTRAL_MODEL,
     });
   },
 };

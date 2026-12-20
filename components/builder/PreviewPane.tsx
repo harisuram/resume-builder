@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { getTheme } from "@/components/templates/shared/theme";
+import { chooseResumeTemplate } from "@/lib/persistResume";
 import { getRenderableSections, hasAddedSection, hasSummary } from "@/lib/resume";
 import { useBuilderStore, useResumeData } from "@/lib/store";
 import { EmptyResumePreview } from "./EmptyResumePreview";
@@ -30,7 +31,6 @@ export function PreviewPane({
   pdf?: ResumePdfState;
 }) {
   const templateId = useBuilderStore((s) => s.templateId);
-  const setTemplateId = useBuilderStore((s) => s.setTemplateId);
   const data = useResumeData();
   const theme = getTheme(templateId);
   const empty = !hasAddedSection(data);
@@ -64,7 +64,7 @@ export function PreviewPane({
           <div className={pickerMobileOnly ? "md:hidden" : undefined}>
             <TemplatePicker
               value={templateId}
-              onChange={setTemplateId}
+              onChange={chooseResumeTemplate}
               emphasized={empty}
               open={pickerOpen}
               onOpenChange={setPickerOpen}

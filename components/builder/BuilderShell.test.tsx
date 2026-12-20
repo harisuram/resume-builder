@@ -519,7 +519,7 @@ describe("BuilderShell", () => {
     await userEvent.click(screen.getByRole("button", { name: "Download PDF" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Fill in your name, email, and location in Basic info before downloading.",
+      "Add your name, email, and location in Basic info to download.",
     );
     expect(window.print).not.toHaveBeenCalled();
   });

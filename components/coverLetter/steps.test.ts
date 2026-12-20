@@ -57,12 +57,36 @@ describe("cover letter wizard", () => {
     expect(adjacentLetterStep(order, order.indexOf("skills"), -1, l)).toBe("opening");
   });
 
-  it("blocks download until the details and at least one paragraph are there", () => {
-    expect(letterDownloadBlockedReason(letter(), EMPTY_INFO)).toMatch(/Your details/);
-    expect(letterDownloadBlockedReason(letter(), INFO)).toBe("Write at least one paragraph before downloading.");
+  it("blocks download until the details, the recipient and at least one paragraph are there", () => {
+    const to = { company: "Acme", position: "Engineer" };
+    expect(letterDownloadBlockedReason(letter(), INFO)).toBe(
+      "Add the company and position in Recipient, and write at least one paragraph to download.",
+    );
+    expect(letterDownloadBlockedReason(letter(to), INFO)).toBe("Write at least one paragraph to download.");
     expect(
       letterDownloadBlockedReason(letter({ paragraphs: [{ id: "opening", text: "Hi", skipped: true }] }), INFO),
     ).toBeDefined();
-    expect(letterDownloadBlockedReason(letter({ paragraphs: [{ id: "opening", text: "Hi" }] }), INFO)).toBeUndefined();
+    expect(letterDownloadBlockedReason(letter({ ...to, paragraphs: [{ id: "opening", text: "Hi" }] }), INFO)).toBeUndefined();
+  });
+});
+
+describe("letterDownloadBlockedReason", () => {
+  const to = { company: "Acme", position: "Engineer" };
+  const written = () => letter({ ...to, paragraphs: [{ id: "opening", text: "Hi" }] });
+
+  it("lists every missing item at once", () => {
+    expect(letterDownloadBlockedReason(letter(), EMPTY_INFO)).toBe(
+      "Add your name, email, and location in Your details, add the company and position in Recipient, and write at least one paragraph to download.",
+    );
+  });
+
+  it("names invalid details alongside missing ones", () => {
+    const info: BasicInfo = { ...INFO, email: "ada@", phone: "123", location: "" };
+    expect(letterDownloadBlockedReason(letter(to), info)).toBe(
+      "Add your location in Your details, fix the email and phone in Your details, and write at least one paragraph to download.",
+    );
+    expect(letterDownloadBlockedReason(written(), { ...INFO, phone: "123" })).toBe(
+      "Fix the phone in Your details to download.",
+    );
   });
 });

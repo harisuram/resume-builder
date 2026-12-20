@@ -6,6 +6,7 @@ import {
   paragraphLabel,
   type LetterStepKey,
 } from "@/lib/coverLetter";
+import { basicInfoClauses, downloadSentence, listPhrase } from "@/lib/printable";
 import { isBasicInfoComplete } from "@/lib/store";
 import type { BasicInfo, CoverLetterData, LetterParagraph } from "@/lib/types";
 
@@ -98,14 +99,23 @@ export function adjacentLetterStep(
   return undefined;
 }
 
+/** Everything still missing before the letter can download, in one
+ * sentence — "Add your name and email in Your details, fix the phone in Your
+ * details, and write at least one paragraph to download." — so the user
+ * isn't sent back once per item. */
 export function letterDownloadBlockedReason(letter: CoverLetterData, basicInfo: BasicInfo): string | undefined {
-  if (!isBasicInfoComplete(basicInfo)) {
-    return basicInfo.name.trim() && basicInfo.email.trim() && basicInfo.location.trim()
-      ? "Fix the highlighted fields in Your details before downloading."
-      : "Fill in your name, email, and location in Your details before downloading.";
-  }
+  const details = basicInfoClauses(basicInfo, "Your details");
+  const clauses: string[] = [];
+  if (details.add) clauses.push(details.add);
+  if (details.fix) clauses.push(`fix ${details.fix}`);
+  // Recipient needs both before Next; download asks for the same, by name.
+  const recipient = [
+    letter.company.trim() ? "" : "company",
+    letter.position.trim() ? "" : "position",
+  ].filter(Boolean);
+  if (recipient.length) clauses.push(`add the ${listPhrase(recipient)} in Recipient`);
   if (!letter.paragraphs.some((p) => !p.skipped && p.text.trim())) {
-    return "Write at least one paragraph before downloading.";
+    clauses.push("write at least one paragraph");
   }
-  return undefined;
+  return downloadSentence(clauses);
 }

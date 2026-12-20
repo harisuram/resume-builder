@@ -280,8 +280,10 @@ function SkillGroupCard({
       </button>
       <div
         id={bodyId}
-        className={`grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-          open ? "grid-rows-[1fr]" : "max-md:grid-rows-[0fr] md:grid-rows-[1fr]"
+        // Folded on a phone it's also invisible once the ease-out ends, so
+        // its fields drop out of the tab order and screen readers too.
+        className={`grid transition-[grid-template-rows,visibility] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          open ? "grid-rows-[1fr]" : "max-md:invisible max-md:grid-rows-[0fr] md:grid-rows-[1fr]"
         }`}
       >
       <div className={`min-h-0 md:overflow-visible ${open ? "" : "max-md:overflow-hidden max-md:pointer-events-none"}`}>

@@ -69,6 +69,15 @@ describe("section field validators", () => {
     expect(validateEndDate("", "2022-01").valid).toBe(true);
   });
 
+  it("compares year-only dates by year, and months only when both dates have one", () => {
+    expect(validateEndDate("2018-05", "2018").valid).toBe(true);
+    expect(validateEndDate("2018", "2018-01").valid).toBe(true);
+    expect(validateEndDate("2019", "2018").valid).toBe(false);
+    expect(validateEndDate("2019-03", "2018-12").valid).toBe(false);
+    expect(validateEndDate("2018-12", "2019").valid).toBe(true);
+    expect(validateEndDate("2018-05", "2018-04").valid).toBe(false);
+  });
+
   it("accepts common GPA formats", () => {
     expect(validateGpa("").valid).toBe(true);
     expect(validateGpa("3.8").valid).toBe(true);
