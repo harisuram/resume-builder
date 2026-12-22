@@ -199,7 +199,6 @@ function SkillGroupsEditor() {
             index={i}
             count={groups.length}
             group={group}
-            taken={groups.flatMap((other, j) => (j === i ? [] : other.skills))}
             open={i === openIndex}
             autoFocus={i === focusIndex}
             onToggle={() => setOpenIndex(i === openIndex ? -1 : i)}
@@ -230,7 +229,6 @@ function SkillGroupCard({
   index,
   count,
   group,
-  taken,
   open,
   autoFocus,
   onToggle,
@@ -241,7 +239,6 @@ function SkillGroupCard({
   index: number;
   count: number;
   group: SkillGroup;
-  taken: string[];
   open: boolean;
   autoFocus: boolean;
   onToggle: () => void;
@@ -307,8 +304,6 @@ function SkillGroupCard({
           maxLength={MAX_CHIP_LENGTH}
           itemLabel="skill"
           suggestions={SKILL_CATALOG}
-          taken={taken}
-          takenMessage="That skill is already in another group."
         />
         {count > 1 ? (
           <div className="flex justify-end gap-2">

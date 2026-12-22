@@ -201,16 +201,22 @@ function groundProjects(items: Project[] | undefined, local: Project[]): Project
 export function groundSkillGroups(groups: SkillGroup[], localSkills: string[]): SkillGroup[] {
   const lower = (t: string) => t.trim().toLowerCase();
   const known = new Set(localSkills.map(lower));
+  // Skills in some group. A skill may sit in several groups; only a repeat
+  // inside one group is dropped.
   const placed = new Set<string>();
-  const next = groups.map((g) => ({
-    title: g.title,
-    skills: groundSkills(g.skills, localSkills).filter((skill) => {
-      const k = lower(skill);
-      if (!known.has(k) || placed.has(k)) return false;
-      placed.add(k);
-      return true;
-    }),
-  }));
+  const next = groups.map((g) => {
+    const inGroup = new Set<string>();
+    return {
+      title: g.title,
+      skills: groundSkills(g.skills, localSkills).filter((skill) => {
+        const k = lower(skill);
+        if (!known.has(k) || inGroup.has(k)) return false;
+        inGroup.add(k);
+        placed.add(k);
+        return true;
+      }),
+    };
+  });
   const groupOf = (skill: string) => next.find((g) => g.skills.some((s) => lower(s) === lower(skill)));
   const leftovers: string[] = [];
   localSkills.forEach((skill, i) => {

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs before every `git push`. Enabled by `npm install` (the "prepare"
+# script sets core.hooksPath to .githooks). Skip once with `git push --no-verify`.
+set -e
+npx tsc --noEmit -p .
+npm test -- --maxWorkers=50%

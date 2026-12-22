@@ -119,25 +119,25 @@ describe("SkillsForm — grouped editor", () => {
     ]);
   });
 
-  it("refuses a skill that is already in another group, with a message", async () => {
+  it("lets a skill sit in two groups (Java in Languages and Backend)", async () => {
     openGrouped([
-      { title: "Frontend", skills: ["React"] },
+      { title: "Languages", skills: ["Java"] },
       { title: "Backend", skills: [] },
     ]);
     const inputs = screen.getAllByPlaceholderText("Add a skill to this group, press Enter");
-    await userEvent.type(inputs[1], "react{Enter}");
-    expect(screen.getByText("That skill is already in another group.")).toBeInTheDocument();
-    expect(groupsInStore()[1].skills).toEqual([]);
+    await userEvent.type(inputs[1], "Java{Enter}");
+    expect(groupsInStore()).toEqual([
+      { title: "Languages", skills: ["Java"] },
+      { title: "Backend", skills: ["Java"] },
+    ]);
+    expect(useBuilderStore.getState().sections.skills).toEqual(["Java"]);
   });
 
-  it("doesn't suggest skills another group already has", async () => {
-    openGrouped([
-      { title: "Frontend", skills: ["TypeScript"] },
-      { title: "Backend", skills: [] },
-    ]);
-    const inputs = screen.getAllByPlaceholderText("Add a skill to this group, press Enter");
-    await userEvent.click(inputs[1]);
-    expect(screen.queryByRole("option", { name: "TypeScript" })).not.toBeInTheDocument();
+  it("still refuses a repeat inside the same group", async () => {
+    openGrouped([{ title: "Backend", skills: ["Java"] }]);
+    await userEvent.type(screen.getByPlaceholderText("Add a skill to this group, press Enter"), "java{Enter}");
+    expect(screen.getByText("That skill is already on the list.")).toBeInTheDocument();
+    expect(groupsInStore()[0].skills).toEqual(["Java"]);
   });
 
   it("removes a group and its skills", async () => {

@@ -19,7 +19,7 @@ describe("flattenSkillGroups", () => {
     ).toEqual(["React", "CSS", "Node", "SQL"]);
   });
 
-  it("keeps a skill typed into two groups only once, in the first, ignoring case", () => {
+  it("names a skill that is in two groups once in the flat list, ignoring case", () => {
     expect(
       flattenSkillGroups([
         { title: "A", skills: ["React"] },
@@ -70,14 +70,14 @@ describe("reconcileSkillGroups", () => {
     expect(reconcileSkillGroups([], [{ title: "Cloud", skills: ["AWS"] }])).toEqual([{ title: "Cloud", skills: [] }]);
   });
 
-  it("matches skills ignoring case and keeps a skill in only one group", () => {
+  it("matches skills ignoring case and keeps a skill in every group that has it", () => {
     const groups = [
       { title: "A", skills: ["react"] },
-      { title: "B", skills: ["React"] },
+      { title: "B", skills: ["React", "REACT"] },
     ];
     expect(reconcileSkillGroups(["React"], groups)).toEqual([
       { title: "A", skills: ["react"] },
-      { title: "B", skills: [] },
+      { title: "B", skills: ["React"] },
     ]);
   });
 });
@@ -152,7 +152,7 @@ describe("renderableSkillGroups", () => {
     ]);
   });
 
-  it("prints a skill that is in two groups only in the first", () => {
+  it("prints a skill that is in two groups in both", () => {
     expect(
       renderableSkillGroups({
         skillsLayout: "grouped",
@@ -161,7 +161,10 @@ describe("renderableSkillGroups", () => {
           { title: "B", skills: ["go"] },
         ],
       }),
-    ).toEqual([{ title: "A", skills: ["React", "Go"] }]);
+    ).toEqual([
+      { title: "A", skills: ["React", "Go"] },
+      { title: "B", skills: ["go"] },
+    ]);
   });
 
   it("survives malformed saved data", () => {

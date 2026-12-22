@@ -9,8 +9,8 @@ export const MAX_SKILLS_PER_GROUP = 40;
 const skillKey = (skill: string) => skill.trim().toLowerCase();
 
 /** Every grouped skill once, in group order — the flat list sections.skills
- * holds while grouped mode is on. A skill typed into two groups is kept in
- * the first. */
+ * holds while grouped mode is on. A skill may sit in several groups (Java
+ * under Languages and Backend); the flat list names it once. */
 export function flattenSkillGroups(groups: SkillGroup[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -29,20 +29,25 @@ export function flattenSkillGroups(groups: SkillGroup[]): string[] {
  * list to grouped mode: skills deleted from the list leave their groups,
  * groups keep their titles and order, and skills that aren't in any group
  * yet land in the first untitled group (a new one at the end if there is
- * none). Never returns an empty array, so grouped mode always opens on a
- * group to type into. */
+ * none). A skill stays in every group that has it; only a repeat inside one
+ * group goes. Never returns an empty array, so grouped mode always opens on
+ * a group to type into. */
 export function reconcileSkillGroups(skills: string[], groups: SkillGroup[]): SkillGroup[] {
   const wanted = new Set(skills.map(skillKey).filter(Boolean));
   const placed = new Set<string>();
-  const next = groups.map((group) => ({
-    title: group.title,
-    skills: group.skills.filter((skill) => {
-      const key = skillKey(skill);
-      if (!wanted.has(key) || placed.has(key)) return false;
-      placed.add(key);
-      return true;
-    }),
-  }));
+  const next = groups.map((group) => {
+    const inGroup = new Set<string>();
+    return {
+      title: group.title,
+      skills: group.skills.filter((skill) => {
+        const key = skillKey(skill);
+        if (!wanted.has(key) || inGroup.has(key)) return false;
+        inGroup.add(key);
+        placed.add(key);
+        return true;
+      }),
+    };
+  });
   const leftovers = skills.filter((skill) => {
     const key = skillKey(skill);
     if (!key || placed.has(key)) return false;
@@ -91,19 +96,10 @@ export function sanitizeSkillGroups(raw: unknown): SkillGroup[] {
  * HTML templates and the PDF so the two never disagree about what's grouped. */
 export function renderableSkillGroups(data: Pick<ResumeData, "skillsLayout" | "skillGroups">): SkillGroup[] | null {
   if (data.skillsLayout !== "grouped") return null;
-  // A skill in two groups prints once, in the first — as flattenSkillGroups
-  // counts it.
-  const seen = new Set<string>();
+  // Each group prints its own skills; one listed in two groups prints in
+  // both (sanitizeSkillGroups drops repeats inside a group).
   const groups = sanitizeSkillGroups(data.skillGroups)
-    .map((group) => ({
-      title: group.title.trim(),
-      skills: group.skills.filter((skill) => {
-        const key = skillKey(skill);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      }),
-    }))
+    .map((group) => ({ title: group.title.trim(), skills: group.skills }))
     .filter((group) => group.skills.length > 0);
   return groups.some((group) => group.title) ? groups : null;
 }
