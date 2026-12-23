@@ -88,7 +88,7 @@ export function SidebarLayout({
               />
             )}
             <NameHeading
-              className={`${fontClass} ${nameFont ? "text-[22px] leading-tight" : "text-[19px] font-semibold"}`}
+              className={`${fontClass} max-w-full break-words ${nameFont ? "text-[22px] leading-tight" : "text-[19px] font-semibold"}`}
               style={{ color: solid ? "#ffffff" : headerColor(theme), ...nameFont }}
             >
               {data.basicInfo.name || "Your Name"}
@@ -212,7 +212,7 @@ export function SidebarLayout({
           style={{ background: headerColor(theme), padding: `${PAGE_PAD_Y_PX}px ${PAGE_PAD_X_PX * 2}px` }}
         >
           <div className="min-w-0 flex-1">
-            <NameHeading className={`${fontClass} text-[24px] ${nameFont ? "" : "font-semibold"}`} style={nameFont}>
+            <NameHeading className={`${fontClass} text-[24px] max-w-full break-words ${nameFont ? "" : "font-semibold"}`} style={nameFont}>
               {data.basicInfo.name || "Your Name"}
             </NameHeading>
             <div className="mt-1.5">

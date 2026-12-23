@@ -132,8 +132,10 @@ live in one place, `e2e/helpers/gapBudget.ts`. `npm run test:e2e` starts
 - **Templates** (`components/templates/`) are config-driven: three layout
   shells (single column, sidebar, asymmetric two-column) plus a per-template
   `TemplateTheme` object (accent color, heading style, density, font
-  pairing...) cover all 31 templates. Adding a 32nd is a new theme entry, not
-  new layout code.
+  pairing...) cover every template: 75 at the time of writing, 53 in
+  `shared/theme.ts` plus 22 country templates in `shared/countryTemplates.ts`
+  (grouped by region on `/templates/by-country`). Adding one is a new theme
+  entry, not new layout code.
 - **Preview = export.** `ResumePreviewFrame` is the one component that renders
   a resume; it's used for the live preview and, tagged with an id, as the
   print target — so a download can never visually drift from what was
@@ -229,7 +231,7 @@ features to Pages.
 ## Project structure
 
 ```
-app/                   Routes: landing, how-to, private, templates, ATS, privacy, about; /builder (noindex); sitemap, robots, ads.txt
+app/                   Routes: landing, how-to, private, templates (+ by-country), ATS, privacy, about; /builder (noindex); sitemap, robots, ads.txt
 components/ads/        AdSlot — the one place that knows how to render (or skip) an ad
 components/site/       Marketing chrome (header, footer) shared by indexable pages
 components/builder/    The wizard: section nav, forms, preview, export

@@ -317,6 +317,11 @@ export const PAGE_META: Record<
     description:
       `${TEMPLATE_COUNT_WORDS} free, unlimited resume templates. Preview the best AI-powered layouts, switch designs live, and download a PDF — no account.`,
   },
+  "/templates/by-country": {
+    title: "Resume Templates by Country",
+    description:
+      "Free resume templates for the USA, UK, Germany, France, Spain, Brazil, Japan, the Middle East, India and more — with page length, photo and section-order tips for each.",
+  },
   "/cover-letter": {
     title: "Free Cover Letter Builder That Matches Your Resume",
     absoluteTitle: true,

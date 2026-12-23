@@ -17,6 +17,8 @@ export function reactPdfMock() {
       wrap?: boolean;
       fixed?: boolean;
       minPresenceAhead?: number;
+      orphans?: number;
+      widows?: number;
       src?: string;
       title?: string;
       d?: string;
@@ -33,6 +35,8 @@ export function reactPdfMock() {
           "data-wrap": props.wrap === false ? "false" : "wrap" in props && props.wrap === undefined ? "undefined" : undefined,
           "data-fixed": props.fixed ? "true" : undefined,
           "data-min-presence": props.minPresenceAhead,
+          "data-orphans": props.orphans,
+          "data-widows": props.widows,
           "data-src": props.src,
           "data-title": props.title,
           "data-d": props.d,

@@ -42,7 +42,7 @@ export function LabeledLayout({
         {hasAvatar(data, theme) && (
           <Avatar name={data.basicInfo.name || "?"} accent={theme.accent} photo={visiblePhoto(data)} size={72} />
         )}
-        <NameHeading className="text-[26px] font-semibold tracking-tight" style={{ color: headerColor(theme) }}>
+        <NameHeading className="text-[26px] font-semibold tracking-tight max-w-full break-words" style={{ color: headerColor(theme) }}>
           {data.basicInfo.name || "Your Name"}
         </NameHeading>
       </div>

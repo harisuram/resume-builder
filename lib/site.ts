@@ -12,6 +12,7 @@ export const INDEXABLE_PATHS = [
   "/guides",
   "/private",
   "/templates",
+  "/templates/by-country",
   "/cover-letter",
   "/ats",
   "/privacy",

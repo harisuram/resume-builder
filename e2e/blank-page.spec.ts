@@ -30,8 +30,18 @@ const CASES = ["ledger", "fern", "dune"];
  * section is kept whole), so they can't exercise this case — the structural
  * unit test covers them. */
 
+/** Ledger's last section on this sample, Soft Skills, is two lines: kept
+ * with its heading (a heading never ends a page alone), it moves to the next
+ * page as one block, so the end jumps past the band. Three times the skills
+ * make a section that can split between its lines and end in the band. */
+const LONGER_LAST_SECTION = new Set(["ledger"]);
+
 function withExtraLines(templateId: string, lines: number): ResumeData {
   const data = nearBottomResume(templateId);
+  if (LONGER_LAST_SECTION.has(templateId)) {
+    const soft = data.sections.softSkills ?? [];
+    data.sections.softSkills = [...soft, ...soft.map((skill) => `${skill} II`), ...soft.map((skill) => `${skill} III`)];
+  }
   data.sections.keyAchievements = [
     ...(data.sections.keyAchievements ?? []),
     ...Array.from({ length: lines }, (_, i) => `Short win ${i + 1}`),

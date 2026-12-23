@@ -3,6 +3,7 @@ import { getRenderableSections } from "@/lib/resume";
 import { makeFullResumeData } from "@/test-utils/fixtures";
 import { NARROW_SECTION_KEYS } from "../shared/ResumeSection";
 import { getTheme, railBackground, TEMPLATES, TESSERA_GROUND, tint } from "../shared/theme";
+import { COUNTRY_TEMPLATES } from "../shared/countryTemplates";
 import { AsymmetricLayout } from "./AsymmetricLayout";
 import { LabeledLayout } from "./LabeledLayout";
 import { SidebarLayout } from "./SidebarLayout";
@@ -141,7 +142,8 @@ describe("two-tone templates", () => {
   }
 
   it("ships the nine two-tone templates with a header colour distinct from the accent", () => {
-    expect(TWO_TONE.map((theme) => theme.id).sort()).toEqual([
+    const country = new Set(COUNTRY_TEMPLATES.map((theme) => theme.id));
+    expect(TWO_TONE.filter((theme) => !country.has(theme.id)).map((theme) => theme.id).sort()).toEqual([
       "tidewater",
       "evergreen",
       "plum",

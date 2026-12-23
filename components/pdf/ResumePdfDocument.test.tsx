@@ -5,7 +5,7 @@ import { getRenderableSections } from "@/lib/resume";
 import { makeFullResumeData } from "@/test-utils/fixtures";
 import { pdfStyle } from "@/test-utils/reactPdfMock";
 import { TEMPLATES, getTheme, headerColor } from "@/components/templates/shared/theme";
-import { ResumePdfDocument } from "./ResumePdfDocument";
+import { ResumePdfDocument, WHOLE_BULLET_MAX_CHARS } from "./ResumePdfDocument";
 import { INLINE_LIST_SEPARATOR } from "./pdfText";
 import { PDF_SANS, PDF_SERIF } from "./fonts";
 
@@ -39,8 +39,11 @@ describe("ResumePdfDocument", () => {
     const { container, data } = renderDoc();
     const all = texts(container);
     expect(all[0]).toBe(data.basicInfo.name);
+    // An item with a word too long for a narrow column is laid out in
+    // pieces (see WrapText), so look for it in the header's text as a whole.
+    const header = container.textContent ?? "";
     for (const value of [data.basicInfo.location, data.basicInfo.email, data.basicInfo.links.linkedin, data.basicInfo.links.github]) {
-      expect(all).toContain(value);
+      expect(header).toContain(value);
     }
     expect(all.some((t) => t.endsWith(data.basicInfo.phone))).toBe(true);
   });
@@ -96,9 +99,9 @@ describe("ResumePdfDocument", () => {
       // Education: the whole entry moves as one block.
       const institution = entryOf(data.sections.education![0].institution);
       expect(institution.closest('[data-wrap="false"]')).not.toBeNull();
-      // Experience: each bullet row is held together (mark + text), but the
-      // role itself can break between bullets, so a long role doesn't jump
-      // whole to the next page.
+      // Experience: each short bullet row is held together (mark + text),
+      // but the role itself can break between bullets, so a long role
+      // doesn't jump whole to the next page.
       const role = data.sections.experience![0];
       const bullet = Array.from(container.querySelectorAll('[data-pdf="Text"]')).find(
         (t) => t.textContent === role.bullets[0],
@@ -107,6 +110,17 @@ describe("ResumePdfDocument", () => {
       expect(unit).not.toBeNull();
       expect(unit.textContent).toBe(role.bullets[0]);
       expect(unit.parentElement!.closest('[data-wrap="false"]')).toBeNull();
+    });
+
+    it("lets a bullet long enough to split break between its lines, two at least on each side", () => {
+      const long = "Rebuilt the onboarding flow end to end ".repeat(5).trim();
+      expect(long.length).toBeGreaterThan(WHOLE_BULLET_MAX_CHARS);
+      const base = makeFullResumeData();
+      const { container } = renderDoc({ sections: { experience: [{ ...base.sections.experience![0], bullets: [long] }] } });
+      const bullet = Array.from(container.querySelectorAll('[data-pdf="Text"]')).find((t) => t.textContent === long)!;
+      expect(bullet.closest('[data-wrap="false"]')).toBeNull();
+      expect(bullet.getAttribute("data-orphans")).toBe("2");
+      expect(bullet.getAttribute("data-widows")).toBe("2");
     });
   });
 
@@ -240,7 +254,10 @@ describe("ResumePdfDocument", () => {
     /** One row per section: the page's second block (after the header). */
     const sectionRows = (container: HTMLElement) =>
       Array.from(container.querySelector('[data-pdf="Page"]')!.children[1].children);
-    const labels = (container: HTMLElement) => sectionRows(container).map((row) => row.children[0].textContent);
+    /** The unbreakable marker at the top of a section that draws its label
+     * (and the hairline) and keeps room for the section's first lines. */
+    const marker = (row: Element) => row.querySelector(":scope > [data-min-presence]")!;
+    const labels = (container: HTMLElement) => sectionRows(container).map((row) => marker(row).textContent);
 
     it("puts each section's title in the label column, CV-style", () => {
       const { container, data } = renderDoc({ templateId: "dossier" });
@@ -261,9 +278,30 @@ describe("ResumePdfDocument", () => {
 
     it("rules a hairline over every section after the first", () => {
       const { container } = renderDoc({ templateId: "dossier" });
-      const bodies = sectionRows(container).map((row) => row.children[1]);
-      expect(pdfStyle(bodies[0]).borderTopWidth).toBeUndefined();
-      for (const body of bodies.slice(1)) expect(pdfStyle(body).borderTopWidth).toBeGreaterThan(0);
+      const markers = sectionRows(container).map(marker);
+      expect(pdfStyle(markers[0])?.borderTopWidth).toBeUndefined();
+      for (const m of markers.slice(1)) expect(pdfStyle(m).borderTopWidth).toBeGreaterThan(0);
+    });
+
+    it("keeps each label with its section's first lines, and the section in its column on later pages", () => {
+      const { container } = renderDoc({ templateId: "dossier" });
+      for (const row of sectionRows(container)) {
+        // The content column is indented by the row itself, not by a label
+        // column beside it, so a section continued on the next page (where
+        // the label isn't drawn again) stays in its column.
+        expect(pdfStyle(row).marginLeft).toBeGreaterThan(0);
+        expect(pdfStyle(row).flexDirection).toBeUndefined();
+        // The label hangs into the gutter from an unbreakable marker that
+        // keeps room for what follows, with an anchor ahead of it so
+        // react-pdf honours that keep.
+        const m = marker(row);
+        expect(m.getAttribute("data-wrap")).toBe("false");
+        expect(Number(m.getAttribute("data-min-presence"))).toBeGreaterThan(0);
+        expect(m.previousElementSibling?.childElementCount).toBe(0);
+        const label = m.querySelector('[data-pdf="Text"]')!;
+        expect(pdfStyle(label)).toMatchObject({ position: "absolute" });
+        expect(pdfStyle(label).left).toBe(-(pdfStyle(row).marginLeft as number));
+      }
     });
 
     it("lists contact details in a two-column grid under Personal Information", () => {

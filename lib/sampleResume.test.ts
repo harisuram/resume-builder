@@ -3,9 +3,12 @@ import {
   SAMPLE_RESUME,
   sampleResumeForPreview,
   sampleResumeForTemplate,
+  samplePortraitFor,
+  sampleShowsPhoto,
 } from "./sampleResume";
 import fs from "node:fs";
 import path from "node:path";
+import { COUNTRY_REGIONS } from "@/components/templates/shared/countryTemplates";
 import { TEMPLATES } from "@/components/templates/shared/theme";
 
 describe("sampleResumeForPreview", () => {
@@ -74,9 +77,26 @@ describe("sampleResumeForTemplate", () => {
 });
 
 describe("sample portraits", () => {
-  const photos = TEMPLATES.map((theme) => sampleResumeForTemplate(theme.id).photo ?? "");
+  const photos = TEMPLATES.filter((theme) => sampleShowsPhoto(theme.id)).map(
+    (theme) => sampleResumeForTemplate(theme.id).photo ?? "",
+  );
 
-  it("gives every template a bundled portrait, mixing men and women", () => {
+  it("leaves the photo out of samples for regions that advise leaving it out", () => {
+    const leaveOut = COUNTRY_REGIONS.filter((region) => region.photo === "leave-out");
+    expect(leaveOut.map((region) => region.label)).toEqual(
+      expect.arrayContaining(["USA & Canada", "UK & Ireland", "Brazil", "India"]),
+    );
+    for (const region of leaveOut) {
+      for (const id of region.templateIds) {
+        expect(sampleShowsPhoto(id)).toBe(false);
+        expect(sampleResumeForTemplate(id).photo).toBeUndefined();
+      }
+    }
+    // Every other template, base or country, still shows one.
+    expect(photos).toHaveLength(TEMPLATES.length - leaveOut.flatMap((r) => r.templateIds).length);
+  });
+
+  it("gives every other template a bundled portrait, mixing men and women", () => {
     for (const src of photos) {
       expect(src).toMatch(/^\/samples\/portraits\/(man|woman)-\d\.\w+$/);
       expect(fs.existsSync(path.join(process.cwd(), "public", src))).toBe(true);
@@ -88,7 +108,8 @@ describe("sample portraits", () => {
   it("matches the sample name to the portrait", () => {
     for (const theme of TEMPLATES) {
       const sample = sampleResumeForTemplate(theme.id);
-      const expected = sample.photo?.includes("/woman-") ? "Alexandra" : "Alexander";
+      const portrait = sample.photo ?? samplePortraitFor(theme.id).src;
+      const expected = portrait.includes("/woman-") ? "Alexandra" : "Alexander";
       expect(sample.basicInfo.name.startsWith(`${expected} `)).toBe(true);
     }
   });

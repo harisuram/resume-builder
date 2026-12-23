@@ -1,3 +1,4 @@
+import { regionForTemplate } from "@/components/templates/shared/countryTemplates";
 import { TEMPLATES, getTheme } from "@/components/templates/shared/theme";
 import type { ResumeData, ResumeSections, SectionKey, TemplateId } from "./types";
 
@@ -254,9 +255,19 @@ export function samplePortraitFor(templateId: TemplateId) {
   return SAMPLE_PORTRAITS[index % SAMPLE_PORTRAITS.length];
 }
 
+/** Whether a template's sample shows a headshot. Templates made for regions
+ * where a photo is usually left out (USA & Canada, UK & Ireland, Brazil,
+ * India) show their sample without one, so the thumbnail doesn't suggest
+ * adding it. The layouts still draw a photo whenever a user adds one. */
+export function sampleShowsPhoto(templateId: TemplateId): boolean {
+  return regionForTemplate(templateId)?.photo !== "leave-out";
+}
+
 function withSamplePortrait(data: ResumeData): ResumeData {
   const portrait = samplePortraitFor(data.templateId);
-  return { ...data, photo: portrait.src, basicInfo: { ...data.basicInfo, name: portrait.name } };
+  const name = { ...data.basicInfo, name: portrait.name };
+  if (!sampleShowsPhoto(data.templateId)) return { ...data, photo: undefined, basicInfo: name };
+  return { ...data, photo: portrait.src, basicInfo: name };
 }
 
 export function sampleResumeForTemplate(templateId: TemplateId): ResumeData {

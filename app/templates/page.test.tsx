@@ -118,6 +118,40 @@ describe("templates gallery", () => {
     );
   });
 
+  it("starts on every country and links to the by-country page", () => {
+    render(<TemplatesPage />);
+    expect(screen.getByRole("combobox", { name: "Country" })).toHaveValue("all");
+    expect(screen.getAllByRole("link", { name: /templates by country/i })[0]).toHaveAttribute("href", "/templates/by-country");
+  });
+
+  it("narrows by country and layout together", async () => {
+    render(<TemplatesPage />);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Country" }), "dach");
+    expect(screen.getByText("2 templates")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Linden" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Isar" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Atlas" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Use Isar template" })).toHaveAttribute("href", "/builder?template=isar");
+    expect(screen.getByRole("link", { name: /Tips for Germany/ })).toHaveAttribute(
+      "href",
+      "/templates/by-country#germany-austria-switzerland",
+    );
+
+    const filters = screen.getByRole("group", { name: "Filter by layout" });
+    expect(within(filters).getByRole("button", { name: "Sidebar, 1 templates" })).toBeInTheDocument();
+    await userEvent.click(within(filters).getByRole("button", { name: /^Sidebar,/ }));
+    expect(screen.getByText("1 template")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Linden" })).not.toBeInTheDocument();
+
+    await userEvent.click(within(filters).getByRole("button", { name: /^Two column,/ }));
+    expect(screen.getByText(/No two column templates for Germany/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show every layout" }));
+    expect(screen.getByText("2 templates")).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Country" }), "all");
+    expect(screen.getByText(`${TEMPLATES.length} templates`)).toBeInTheDocument();
+  });
+
   it("filters the gallery by layout family", async () => {
     render(<TemplatesPage />);
     await userEvent.click(screen.getByRole("button", { name: /sidebar/i }));

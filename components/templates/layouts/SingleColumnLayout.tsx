@@ -44,7 +44,7 @@ export function SingleColumnLayout({
     >
       <div className="min-w-0 flex-1">
         <NameHeading
-          className={`${fontClass} ${nameSizeClass} text-[26px] font-semibold ${
+          className={`${fontClass} ${nameSizeClass} text-[26px] font-semibold max-w-full break-words ${
             resumeTheme === "dark" && !theme.darkHeader ? "text-[var(--r-ink)]" : ""
           }`}
           style={!theme.darkHeader && resumeTheme !== "dark" ? { color: headerColor(theme) } : undefined}

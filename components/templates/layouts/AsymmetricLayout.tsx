@@ -31,7 +31,7 @@ export function AsymmetricLayout({
     <div className="resume-surface resume-split-page min-h-full px-8 py-7" data-layout={theme.layout} style={paperStyle(theme)}>
       <div className="flex items-center gap-5 border-b-2 pb-3" style={{ borderColor: theme.accent }}>
         <div className="min-w-0 flex-1">
-          <NameHeading className="text-[25px] font-semibold tracking-tight" style={{ color: headerColor(theme) }}>
+          <NameHeading className="text-[25px] font-semibold tracking-tight max-w-full break-words" style={{ color: headerColor(theme) }}>
             {data.basicInfo.name || "Your Name"}
           </NameHeading>
           <div className="mt-1.5">

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { COUNTRY_TEMPLATES } from "./countryTemplates";
 
 export type LayoutKind = "single" | "sidebar" | "asymmetric" | "labeled";
 export type HeadingStyle =
@@ -155,7 +156,7 @@ export function tint(accent: string, weight = 12, paper?: string) {
  * purpose so neighbours differ in layout and colour — never two sidebars in
  * a row, at most two single columns in a row. Atlas stays first: it's the
  * default and the fallback for unknown ids. */
-export const TEMPLATES: TemplateTheme[] = [
+const BASE_TEMPLATES: TemplateTheme[] = [
   {
     id: "atlas",
     name: "Atlas",
@@ -771,6 +772,10 @@ export const TEMPLATES: TemplateTheme[] = [
     paper: "#FBF7F1",
   },
 ];
+
+/** The original catalog, then the country templates (countryTemplates.ts)
+ * appended after it, so nothing already in the gallery moves. */
+export const TEMPLATES: TemplateTheme[] = [...BASE_TEMPLATES, ...COUNTRY_TEMPLATES];
 
 /** Ids templates had before they were renamed to match their display names.
  * Saved drafts and shared `?template=` links can still carry these, so they

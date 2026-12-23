@@ -1,4 +1,4 @@
-import { Lead, MarketingPage, PageTitle } from "@/components/site/MarketingPage";
+import { Lead, MarketingPage, PageTitle, TextLink } from "@/components/site/MarketingPage";
 import { TemplatesGallery } from "@/components/site/TemplatesGallery";
 import { TEMPLATES } from "@/components/templates/shared/theme";
 import { pageMetadata } from "@/lib/seo";
@@ -14,7 +14,8 @@ export default function TemplatesPage() {
           <Lead>
             {TEMPLATES.length} free resume templates, including curriculum vitae layouts. Each tile is a picture of
             that layout filled with sample text — the same look you&apos;ll get as a PDF. Open a sheet for a closer look, or send
-            one straight to the builder.
+            one straight to the builder. Applying abroad? See{" "}
+            <TextLink href="/templates/by-country">resume templates by country</TextLink>.
           </Lead>
         </div>
 

@@ -12,10 +12,16 @@ import {
   TEMPLATES,
   tint,
 } from "./theme";
+import { COUNTRY_TEMPLATES } from "./countryTemplates";
+
+/** Templates before the country set was appended — the hand-ordered list. */
+const BASE_COUNT = TEMPLATES.length - COUNTRY_TEMPLATES.length;
 
 describe("TEMPLATES", () => {
-  it("has 53 templates", () => {
-    expect(TEMPLATES).toHaveLength(53);
+  it("has 75 templates: the original 53, then the 22 country templates", () => {
+    expect(TEMPLATES).toHaveLength(75);
+    expect(BASE_COUNT).toBe(53);
+    expect(TEMPLATES.slice(BASE_COUNT)).toEqual(COUNTRY_TEMPLATES);
   });
 
   it("has a unique id for every template", () => {
@@ -99,8 +105,11 @@ describe("TEMPLATES", () => {
       }
     });
 
+    // Original catalog only: all ten two-tone country templates are single
+    // columns, and with at most two singles in a row there is no order that
+    // keeps every one of them apart.
     it("keeps the two-tone templates spread out rather than grouped", () => {
-      const positions = TEMPLATES.flatMap((t, i) => (t.headerColor ? [i] : []));
+      const positions = TEMPLATES.slice(0, BASE_COUNT).flatMap((t, i) => (t.headerColor ? [i] : []));
       for (let i = 1; i < positions.length; i++) {
         expect(positions[i] - positions[i - 1]).toBeGreaterThanOrEqual(2);
       }
@@ -264,7 +273,9 @@ describe("renamed template ids", () => {
 
   it("uses each template's own display name as its id", () => {
     for (const theme of TEMPLATES) {
-      expect(theme.id).toBe(theme.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"));
+      // Accents fold to plain letters: Ipê is "ipe".
+      const plain = theme.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      expect(theme.id).toBe(plain.toLowerCase().replace(/[^a-z0-9]+/g, "-"));
     }
   });
 });

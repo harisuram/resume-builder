@@ -24,9 +24,13 @@ import type { BasicInfo, ResumeData, SectionKey } from "@/lib/types";
 import { CoverLetterBody } from "./CoverLetterBody";
 import { PDF_DISPLAY, PDF_SERIF } from "./fonts";
 import { PdfIcon } from "./PdfIcon";
+import { WrapText } from "./WrapText";
 import {
   Avatar,
+  BreakAnchor,
   Bullets,
+  ENTRY_BULLETS_KEEP_PT,
+  ENTRY_HEADER_PT,
   ContactLine,
   INK_SOFT,
   PdfSection,
@@ -164,6 +168,14 @@ function VariantSection({
   return <PdfSection section={section} data={data} theme={theme} ink={ink} />;
 }
 
+/** What a timeline row's date keeps beside it: the entry's title and its
+ * first bullet (whole if short, two lines if long). A function, not a
+ * constant: this module and ResumePdfDocument import each other, so the
+ * values aren't set yet while this module first runs. */
+function timelineEntryKeepPt() {
+  return ENTRY_HEADER_PT + ENTRY_BULLETS_KEEP_PT;
+}
+
 /** Horizon: dates in a left column, entries along a line with a ring each. */
 function TimelineSection({
   section,
@@ -208,7 +220,7 @@ function TimelineSection({
                   {exp.role}
                   <Text style={{ fontWeight: 400, color: ink.soft }}>{companyWithLocation(exp) ? ` ${companyWithLocation(exp)}` : ""}</Text>
                 </Text>
-                <Bullets items={exp.bullets} theme={theme} ink={ink} />
+                <Bullets items={exp.bullets} theme={theme} ink={ink} splitLong="long" />
               </>
             ),
           }),
@@ -224,7 +236,14 @@ function TimelineSection({
           // made every experience entry unbreakable: a long role jumped whole
           // to the next page and stranded most of the one before it.
           <View key={i} {...(section === "education" ? { wrap: false } : {})} style={{ flexDirection: "row" }}>
+            {/* The date is the row's first child, so it carries the keep: with
+                too little room for the title and its first bullet, the date
+                moves and takes the rest of the row with it. The anchor is
+                what lets a first child move at all (see BreakAnchor). */}
+            <BreakAnchor />
             <Text
+              wrap={false}
+              minPresenceAhead={timelineEntryKeepPt()}
               style={{
                 width: pt(DATE_COLUMN_PX),
                 marginRight: pt(DATE_GAP_PX),
@@ -393,7 +412,7 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
       return (
         <View style={{ ...band(40, 28), paddingHorizontal: pt(32), flexDirection: "row", alignItems: "center", gap: pt(24) }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: display, fontWeight: 600, ...text(34, 1.25), color: WHITE }}>{name}</Text>
+            <WrapText style={{ fontFamily: display, fontWeight: 600, ...text(34, 1.25), color: WHITE }}>{name}</WrapText>
             <View style={{ marginTop: pt(12) }}>
               <ContactLine info={info} color={mixHex(WHITE, 85, second)} />
             </View>
@@ -406,7 +425,8 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
       return (
         <View style={{ paddingHorizontal: pt(32), paddingTop: pt(16), alignItems: "center", gap: pt(12) }}>
           {avatar(72, theme.accent)}
-          <Text
+          <WrapText
+            align="center"
             style={{
               fontFamily: PDF_SERIF,
               fontWeight: 600,
@@ -414,11 +434,10 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
               textTransform: "uppercase",
               letterSpacing: pt(30) * 0.14,
               color: second,
-              textAlign: "center",
             }}
           >
             {name}
-          </Text>
+          </WrapText>
           <CenteredContact info={info} />
           <View
             style={{
@@ -437,7 +456,9 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
         <View style={{ paddingHorizontal: pt(32), paddingTop: pt(16) }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: pt(24) }}>
             {avatar(76, theme.accent)}
-            <Text style={{ flex: 1, fontFamily: display, fontWeight: 500, ...text(46, 1.05), color: second }}>{name}</Text>
+            <WrapText boxStyle={{ flex: 1 }} style={{ fontFamily: display, fontWeight: 500, ...text(46, 1.05), color: second }}>
+              {name}
+            </WrapText>
           </View>
           <View style={{ marginTop: pt(12), marginBottom: pt(20) }}>
             <ContactLine info={info} color={INK_SOFT} />
@@ -481,20 +502,20 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
               )}
             </View>
           </View>
-          <Text
+          <WrapText
+            align="center"
+            boxStyle={{ marginTop: pt(16) }}
             style={{
-              marginTop: pt(16),
               fontFamily: display,
               fontWeight: 500,
               ...text(30, 1.25),
               textTransform: "uppercase",
               letterSpacing: pt(30) * 0.28,
               color: second,
-              textAlign: "center",
             }}
           >
             {name}
-          </Text>
+          </WrapText>
           <View style={{ marginTop: pt(8) }}>
             <CenteredContact info={info} />
           </View>
@@ -505,7 +526,9 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
         <View>
           <View style={{ ...band(36, 24), paddingHorizontal: pt(32), flexDirection: "row", alignItems: "flex-end", gap: pt(24) }}>
             {avatar(72, mixHex(WHITE, 20, second))}
-            <Text style={{ flex: 1, fontWeight: 600, ...text(28, 1.25), color: WHITE }}>{name}</Text>
+            <WrapText boxStyle={{ flex: 1 }} style={{ fontWeight: 600, ...text(28, 1.25), color: WHITE }}>
+              {name}
+            </WrapText>
             <View style={{ width: "40%" }}>
               <ContactLine info={info} color={mixHex(WHITE, 85, second)} stacked />
             </View>
@@ -578,7 +601,7 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
               }}
             />
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: display, fontWeight: 700, ...text(30, 1.25), color: WHITE }}>{name}</Text>
+              <WrapText style={{ fontFamily: display, fontWeight: 700, ...text(30, 1.25), color: WHITE }}>{name}</WrapText>
               <View style={{ marginTop: pt(8) }}>
                 <ContactLine info={info} color={mixHex(WHITE, 85, second)} />
               </View>

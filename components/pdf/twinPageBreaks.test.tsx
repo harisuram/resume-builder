@@ -38,6 +38,14 @@ function textEl(container: HTMLElement, value: string): HTMLElement {
   return el;
 }
 
+/** A section heading's keep unit: the unbreakable block that carries its
+ * minPresenceAhead (the heading mark inside keeps its own older value). */
+function headingUnit(el: Element): Element {
+  const unit = el.closest('[data-wrap="false"][data-min-presence]');
+  if (!unit) throw new Error("heading has no keep unit");
+  return unit;
+}
+
 /** A zero-size View with nothing in it: what lets the next sibling break. */
 function isAnchor(el: Element | null): boolean {
   if (!el || el.getAttribute("data-pdf") !== "View" || el.childElementCount > 0) return false;
@@ -83,7 +91,7 @@ describe("Twin page breaks", () => {
   it("keeps headings and role titles with what follows them", () => {
     const { container, data } = renderTwin();
     const experience = textEl(container, resumeSectionTitle("experience", data));
-    const heading = experience.closest("[data-min-presence]")!;
+    const heading = headingUnit(experience);
     // react-pdf ignores minPresenceAhead on a first child; the anchor makes
     // the heading a later one, so it moves on rather than ending a page.
     expect(isAnchor(heading.previousElementSibling)).toBe(true);
@@ -137,19 +145,22 @@ describe("Twin page breaks", () => {
   it("keeps key achievements' heading with two lines and lets its bullets split", () => {
     const data = makeFullResumeData({ templateId: "twin", sections: { keyAchievements: [LONG_BULLET] } });
     const { container } = render(<ResumePdfDocument data={data} />);
-    const heading = textEl(container, resumeSectionTitle("keyAchievements", data)).closest("[data-min-presence]")!;
+    const heading = headingUnit(textEl(container, resumeSectionTitle("keyAchievements", data)));
     expect(Number(heading.getAttribute("data-min-presence"))).toBe(TITLE_BULLETS_KEEP_PT);
     expect(isAnchor(heading.previousElementSibling)).toBe(true);
     expect(textEl(container, LONG_BULLET).closest('[data-wrap="false"]')).toBeNull();
   });
 
-  it("leaves the narrow column as it was: whole education entries, default heading keep", () => {
+  it("keeps whole education entries, and the heading in one block with the first", () => {
     const { container, data } = renderTwin();
     const institution = textEl(container, data.sections.education![0].institution);
     expect(institution.closest('[data-wrap="false"]')).not.toBeNull();
-    const heading = textEl(container, resumeSectionTitle("education", data)).closest("[data-min-presence]")!;
-    expect(Number(heading.getAttribute("data-min-presence"))).toBe(40 * 0.75);
-    expect(isAnchor(heading.previousElementSibling)).toBe(false);
+    const title = textEl(container, resumeSectionTitle("education", data));
+    // Heading and first entry move together, so the heading can't end a page.
+    let block: Element | null = institution.closest('[data-wrap="false"]');
+    while (block && !block.contains(title)) block = block.parentElement!.closest('[data-wrap="false"]');
+    expect(block).not.toBeNull();
+    expect(isAnchor(block!.previousElementSibling)).toBe(true);
   });
 
   it.each(["meridian", "prism", "linen"])("gives %s, which shares Twin's page layout, the same breaks", (id) => {
@@ -162,10 +173,15 @@ describe("Twin page breaks", () => {
     expect(textEl(container, LONG_BULLET).closest('[data-wrap="false"]')).toBeNull();
   });
 
-  it("leaves the single-column templates' bullets as whole units", () => {
-    const data = makeFullResumeData({ templateId: "atlas" });
+  it("gives the single-column templates the same splittable bullets and kept titles", () => {
+    const base = makeFullResumeData({ templateId: "atlas" });
+    const data = makeFullResumeData({
+      templateId: "atlas",
+      sections: { experience: [{ ...base.sections.experience![0], bullets: [LONG_BULLET] }] },
+    });
     const { container } = render(<ResumePdfDocument data={data} />);
-    const bullet = textEl(container, data.sections.experience![0].bullets[0]);
-    expect(bullet.closest('[data-wrap="false"]')).not.toBeNull();
+    expect(textEl(container, LONG_BULLET).closest('[data-wrap="false"]')).toBeNull();
+    const heading = headingUnit(textEl(container, resumeSectionTitle("experience", data)));
+    expect(isAnchor(heading.previousElementSibling)).toBe(true);
   });
 });

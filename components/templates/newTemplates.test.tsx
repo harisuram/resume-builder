@@ -15,6 +15,7 @@ import {
   tint,
   type HeadingStyle,
 } from "./shared/theme";
+import { COUNTRY_TEMPLATES } from "./shared/countryTemplates";
 
 const NEW_IDS = ["fern", "vellum", "orchid", "linen", "dune"] as const;
 const NEW_HEADINGS: HeadingStyle[] = ["marker", "diamond", "divider", "pill", "band"];
@@ -81,7 +82,9 @@ describe("new templates", () => {
   });
 
   it("sits at the end of the gallery so the existing order and home strip don't move", () => {
-    expect(TEMPLATES.slice(-5).map((t) => t.id)).toEqual([...NEW_IDS]);
+    // The country templates are appended after them (countryTemplates.ts).
+    const baseEnd = TEMPLATES.length - COUNTRY_TEMPLATES.length;
+    expect(TEMPLATES.slice(baseEnd - 5, baseEnd).map((t) => t.id)).toEqual([...NEW_IDS]);
     expect(TEMPLATES.slice(0, 6).map((t) => t.id)).toEqual(["atlas", "tidewater", "prism", "oxford", "ember", "marquee"]);
   });
 });

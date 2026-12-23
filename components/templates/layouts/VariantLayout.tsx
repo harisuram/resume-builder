@@ -114,7 +114,7 @@ function VariantHeader({
           <div className="flex items-center gap-6">
             {avatar(76, theme.accent)}
             <Name
-              className="min-w-0 flex-1 text-[40px] leading-[1.05] tracking-[-0.02em]"
+              className="min-w-0 flex-1 text-[40px] leading-[1.05] tracking-[-0.02em] max-w-full break-words"
               style={{ fontFamily: display, fontWeight: 300, color: theme.accent }}
             >
               {lead ? <>{lead} </> : null}
@@ -131,7 +131,7 @@ function VariantHeader({
       return (
         <div className="relative flex items-center gap-6 px-8 pb-7 pt-10 text-white" style={{ background: second }}>
           <div className="min-w-0 flex-1">
-            <Name className="text-[34px] font-semibold leading-tight" style={{ fontFamily: display }}>
+            <Name className="text-[34px] font-semibold leading-tight max-w-full break-words" style={{ fontFamily: display }}>
               {name}
             </Name>
             <div className="mt-3">
@@ -146,7 +146,7 @@ function VariantHeader({
       return (
         <div className="flex flex-col items-center gap-3 px-8 pt-10 text-center">
           {avatar(72, theme.accent)}
-          <Name className="text-[30px] font-semibold uppercase tracking-[0.14em]" style={{ color: second }}>
+          <Name className="text-[30px] font-semibold uppercase tracking-[0.14em] max-w-full break-words" style={{ color: second }}>
             {name}
           </Name>
           <div className="flex justify-center [&>div]:justify-center">
@@ -165,7 +165,7 @@ function VariantHeader({
           <div className="flex items-center gap-6">
             {avatar(76, theme.accent)}
             <Name
-              className="min-w-0 flex-1 text-[46px] leading-[1.05]"
+              className="min-w-0 flex-1 text-[46px] leading-[1.05] max-w-full break-words"
               style={{ fontFamily: display, fontWeight: 500, color: second }}
             >
               {name}
@@ -195,7 +195,7 @@ function VariantHeader({
             )}
           </div>
           <Name
-            className="mt-4 text-[30px] uppercase tracking-[0.28em]"
+            className="mt-4 text-[30px] uppercase tracking-[0.28em] max-w-full break-words"
             style={{ fontFamily: display, fontWeight: 500, color: second }}
           >
             {name}
@@ -210,7 +210,7 @@ function VariantHeader({
         <div>
           <div className="flex items-end gap-6 px-8 pb-6 pt-9 text-white" style={{ background: second }}>
             {avatar(72, "#ffffff33")}
-            <Name className="min-w-0 flex-1 text-[28px] font-bold leading-tight">{name}</Name>
+            <Name className="min-w-0 flex-1 text-[28px] font-bold leading-tight max-w-full break-words">{name}</Name>
             <div className="max-w-[45%] shrink-0">
               <ContactLine info={data.basicInfo} light stacked />
             </div>
@@ -235,7 +235,7 @@ function VariantHeader({
               <p className="text-[11.5px]" style={{ color: KERNEL_PROMPT }} aria-hidden="true">
                 $ whoami
               </p>
-              <Name className="mt-1 text-[28px] font-semibold leading-tight">
+              <Name className="mt-1 text-[28px] font-semibold leading-tight max-w-full break-words">
                 {name}
                 <span style={{ color: KERNEL_PROMPT }} aria-hidden="true">
                   _
@@ -262,7 +262,7 @@ function VariantHeader({
               aria-hidden="true"
             />
             <div className="relative min-w-0 flex-1">
-              <Name className="text-[30px] font-bold leading-tight tracking-[-0.01em]" style={{ fontFamily: display }}>
+              <Name className="text-[30px] font-bold leading-tight tracking-[-0.01em] max-w-full break-words" style={{ fontFamily: display }}>
                 {name}
               </Name>
               <div className="mt-2">

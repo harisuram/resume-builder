@@ -198,6 +198,10 @@ interface BuilderState {
   /** Places a content section at an index in the current order (clamped).
    * Same skip and unknown-key no-ops as moveSection. */
   reorderSection: (key: SectionKey, toIndex: number) => void;
+  /** Replaces the whole content-section order — a suggested order the user
+   * chose to apply, or null to undo back to the default. Only the order
+   * changes; no section's content is touched. */
+  setSectionOrder: (order: SectionKey[] | null) => void;
 
   loadFromData: (data: ResumeData) => void;
   /** Replaces the draft with a parsed resume, like starting a new one: the
@@ -493,6 +497,7 @@ export const useBuilderStore = create<BuilderState>((set, get) => ({
       const next = placeSectionAt(current, key, toIndex);
       return next === current ? state : { sectionOrder: next };
     }),
+  setSectionOrder: (order) => set({ sectionOrder: order ? [...order] : null }),
 
   loadFromData: (data) =>
     set({

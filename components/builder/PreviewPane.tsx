@@ -7,6 +7,7 @@ import { getRenderableSections, hasAddedSection, hasSummary } from "@/lib/resume
 import { useBuilderStore, useResumeData } from "@/lib/store";
 import { EmptyResumePreview } from "./EmptyResumePreview";
 import { PdfEnginePreview } from "./PdfEnginePreview";
+import { SuggestedSectionOrder } from "./SuggestedSectionOrder";
 import { TemplatePicker } from "./TemplatePicker";
 import { useResumePdf, type ResumePdfState } from "./useResumePdf";
 
@@ -70,6 +71,7 @@ export function PreviewPane({
               onOpenChange={setPickerOpen}
             />
           </div>
+          <SuggestedSectionOrder key={templateId} templateId={templateId} />
         </div>
         {empty && (
           <p className="text-[11px] leading-snug text-[var(--color-ink-soft)]">

@@ -76,6 +76,44 @@ exports[`TemplateSkeleton matches the layout snap for aisle (Aisle) 1`] = `
 }
 `;
 
+exports[`TemplateSkeleton matches the layout snap for andes (Andes) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(255, 255, 255)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(255, 255, 255)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(255, 255, 255)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(255, 255, 255)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(255, 255, 255)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "andes",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
 exports[`TemplateSkeleton matches the layout snap for atelier (Atelier) 1`] = `
 {
   "avatarSizes": [
@@ -148,6 +186,82 @@ exports[`TemplateSkeleton matches the layout snap for atlas (Atlas) 1`] = `
     },
   ],
   "id": "atlas",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
+exports[`TemplateSkeleton matches the layout snap for banyan (Banyan) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(35, 78, 112)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(35, 78, 112)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(35, 78, 112)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(35, 78, 112)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(35, 78, 112)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "banyan",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
+exports[`TemplateSkeleton matches the layout snap for birch (Birch) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(75, 85, 99)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(75, 85, 99)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(75, 85, 99)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(75, 85, 99)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(75, 85, 99)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "birch",
   "layout": "single",
   "railBg": null,
   "railOnRight": false,
@@ -230,6 +344,44 @@ exports[`TemplateSkeleton matches the layout snap for campus (Campus) 1`] = `
 }
 `;
 
+exports[`TemplateSkeleton matches the layout snap for cerrado (Cerrado) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(44, 110, 73)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(44, 110, 73)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(44, 110, 73)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(44, 110, 73)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(44, 110, 73)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "cerrado",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
 exports[`TemplateSkeleton matches the layout snap for civic (Civic) 1`] = `
 {
   "avatarSizes": [],
@@ -300,6 +452,84 @@ exports[`TemplateSkeleton matches the layout snap for copper (Copper) 1`] = `
     },
   ],
   "id": "copper",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
+exports[`TemplateSkeleton matches the layout snap for deccan (Deccan) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(255, 255, 255)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(255, 255, 255)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(255, 255, 255)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(255, 255, 255)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(255, 255, 255)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "deccan",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
+exports[`TemplateSkeleton matches the layout snap for dhow (Dhow) 1`] = `
+{
+  "avatarSizes": [
+    "84px",
+  ],
+  "darkHeaderBg": "rgb(22, 50, 74)",
+  "headings": [
+    {
+      "color": "rgb(143, 99, 38)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(143, 99, 38)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(143, 99, 38)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(143, 99, 38)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(143, 99, 38)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "dhow",
   "layout": "single",
   "railBg": null,
   "railOnRight": false,
@@ -507,6 +737,44 @@ exports[`TemplateSkeleton matches the layout snap for fern (Fern) 1`] = `
 }
 `;
 
+exports[`TemplateSkeleton matches the layout snap for fjord (Fjord) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(58, 108, 133)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(58, 108, 133)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(58, 108, 133)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(58, 108, 133)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(58, 108, 133)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "fjord",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
 exports[`TemplateSkeleton matches the layout snap for folio (Folio) 1`] = `
 {
   "avatarSizes": [],
@@ -542,6 +810,46 @@ exports[`TemplateSkeleton matches the layout snap for folio (Folio) 1`] = `
   "layout": "single",
   "railBg": null,
   "railOnRight": false,
+}
+`;
+
+exports[`TemplateSkeleton matches the layout snap for garonne (Garonne) 1`] = `
+{
+  "avatarSizes": [
+    "72px",
+  ],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(43, 76, 126)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(43, 76, 126)",
+      "italic": false,
+      "text": "Skills",
+    },
+    {
+      "color": "rgb(43, 76, 126)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(43, 76, 126)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(43, 76, 126)",
+      "italic": false,
+      "text": "Projects",
+    },
+  ],
+  "id": "garonne",
+  "layout": "sidebar",
+  "railBg": "color-mix(in srgb, rgb(43, 76, 126) 8%, white)",
+  "railOnRight": true,
 }
 `;
 
@@ -697,6 +1005,49 @@ exports[`TemplateSkeleton matches the layout snap for harbor (Harbor) 1`] = `
 }
 `;
 
+exports[`TemplateSkeleton matches the layout snap for hinoki (Hinoki) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "",
+      "italic": false,
+      "text": "Personal Information",
+    },
+    {
+      "color": "",
+      "italic": false,
+      "text": "Profile",
+    },
+    {
+      "color": "",
+      "italic": false,
+      "text": "Work experience",
+    },
+    {
+      "color": "",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "hinoki",
+  "layout": "labeled",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
 exports[`TemplateSkeleton matches the layout snap for horizon (Horizon) 1`] = `
 {
   "avatarSizes": [],
@@ -729,6 +1080,44 @@ exports[`TemplateSkeleton matches the layout snap for horizon (Horizon) 1`] = `
     },
   ],
   "id": "horizon",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
+exports[`TemplateSkeleton matches the layout snap for hudson (Hudson) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(31, 41, 51)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(31, 41, 51)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(31, 41, 51)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(31, 41, 51)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(31, 41, 51)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "hudson",
   "layout": "single",
   "railBg": null,
   "railOnRight": false,
@@ -811,6 +1200,122 @@ exports[`TemplateSkeleton matches the layout snap for inkwell (Inkwell) 1`] = `
 }
 `;
 
+exports[`TemplateSkeleton matches the layout snap for ipe (Ipê) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(138, 90, 0)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(138, 90, 0)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(138, 90, 0)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(138, 90, 0)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(138, 90, 0)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "ipe",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
+exports[`TemplateSkeleton matches the layout snap for isar (Isar) 1`] = `
+{
+  "avatarSizes": [
+    "72px",
+  ],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(55, 80, 107)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(55, 80, 107)",
+      "italic": false,
+      "text": "Skills",
+    },
+    {
+      "color": "rgb(55, 80, 107)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(55, 80, 107)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(55, 80, 107)",
+      "italic": false,
+      "text": "Projects",
+    },
+  ],
+  "id": "isar",
+  "layout": "sidebar",
+  "railBg": "color-mix(in srgb, rgb(55, 80, 107) 8%, white)",
+  "railOnRight": false,
+}
+`;
+
+exports[`TemplateSkeleton matches the layout snap for kasumi (Kasumi) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(61, 74, 115)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(61, 74, 115)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(61, 74, 115)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(61, 74, 115)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(61, 74, 115)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "kasumi",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
 exports[`TemplateSkeleton matches the layout snap for kernel (Kernel) 1`] = `
 {
   "avatarSizes": [],
@@ -843,6 +1348,44 @@ exports[`TemplateSkeleton matches the layout snap for kernel (Kernel) 1`] = `
     },
   ],
   "id": "kernel",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
+exports[`TemplateSkeleton matches the layout snap for kestrel (Kestrel) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(140, 74, 47)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(140, 74, 47)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(140, 74, 47)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(140, 74, 47)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(140, 74, 47)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "kestrel",
   "layout": "single",
   "railBg": null,
   "railOnRight": false,
@@ -1039,6 +1582,49 @@ exports[`TemplateSkeleton matches the layout snap for ledger (Ledger) 1`] = `
 }
 `;
 
+exports[`TemplateSkeleton matches the layout snap for linden (Linden) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "",
+      "italic": false,
+      "text": "Personal Information",
+    },
+    {
+      "color": "",
+      "italic": false,
+      "text": "Profile",
+    },
+    {
+      "color": "",
+      "italic": false,
+      "text": "Work experience",
+    },
+    {
+      "color": "",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "linden",
+  "layout": "labeled",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
 exports[`TemplateSkeleton matches the layout snap for linen (Linen) 1`] = `
 {
   "avatarSizes": [],
@@ -1072,6 +1658,44 @@ exports[`TemplateSkeleton matches the layout snap for linen (Linen) 1`] = `
   ],
   "id": "linen",
   "layout": "asymmetric",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
+exports[`TemplateSkeleton matches the layout snap for lumen (Lumen) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(122, 42, 69)",
+      "italic": true,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(122, 42, 69)",
+      "italic": true,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(122, 42, 69)",
+      "italic": true,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(122, 42, 69)",
+      "italic": true,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(122, 42, 69)",
+      "italic": true,
+      "text": "Skills",
+    },
+  ],
+  "id": "lumen",
+  "layout": "single",
   "railBg": null,
   "railOnRight": false,
 }
@@ -1307,6 +1931,46 @@ exports[`TemplateSkeleton matches the layout snap for nova (Nova) 1`] = `
 }
 `;
 
+exports[`TemplateSkeleton matches the layout snap for oasis (Oasis) 1`] = `
+{
+  "avatarSizes": [
+    "72px",
+  ],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(255, 255, 255)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(255, 255, 255)",
+      "italic": false,
+      "text": "Skills",
+    },
+    {
+      "color": "rgb(29, 106, 91)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(29, 106, 91)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(29, 106, 91)",
+      "italic": false,
+      "text": "Projects",
+    },
+  ],
+  "id": "oasis",
+  "layout": "sidebar",
+  "railBg": "rgb(29, 106, 91)",
+  "railOnRight": false,
+}
+`;
+
 exports[`TemplateSkeleton matches the layout snap for orchid (Orchid) 1`] = `
 {
   "avatarSizes": [
@@ -1501,6 +2165,44 @@ exports[`TemplateSkeleton matches the layout snap for plum (Plum) 1`] = `
 }
 `;
 
+exports[`TemplateSkeleton matches the layout snap for polder (Polder) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(180, 83, 31)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(180, 83, 31)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(180, 83, 31)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(180, 83, 31)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(180, 83, 31)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "polder",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
 exports[`TemplateSkeleton matches the layout snap for prism (Prism) 1`] = `
 {
   "avatarSizes": [
@@ -1617,6 +2319,44 @@ exports[`TemplateSkeleton matches the layout snap for regent (Regent) 1`] = `
 }
 `;
 
+exports[`TemplateSkeleton matches the layout snap for ridgeline (Ridgeline) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(29, 78, 137)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(29, 78, 137)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(29, 78, 137)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(29, 78, 137)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(29, 78, 137)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "ridgeline",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
 exports[`TemplateSkeleton matches the layout snap for sable (Sable) 1`] = `
 {
   "avatarSizes": [],
@@ -1689,6 +2429,46 @@ exports[`TemplateSkeleton matches the layout snap for slate (Slate) 1`] = `
   "id": "slate",
   "layout": "sidebar",
   "railBg": "rgb(58, 71, 80)",
+  "railOnRight": false,
+}
+`;
+
+exports[`TemplateSkeleton matches the layout snap for solana (Solana) 1`] = `
+{
+  "avatarSizes": [
+    "72px",
+  ],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(168, 75, 42)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(168, 75, 42)",
+      "italic": false,
+      "text": "Skills",
+    },
+    {
+      "color": "rgb(168, 75, 42)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(168, 75, 42)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(168, 75, 42)",
+      "italic": false,
+      "text": "Projects",
+    },
+  ],
+  "id": "solana",
+  "layout": "sidebar",
+  "railBg": "color-mix(in srgb, rgb(168, 75, 42) 8%, white)",
   "railOnRight": false,
 }
 `;
@@ -1883,6 +2663,44 @@ exports[`TemplateSkeleton matches the layout snap for thesis (Thesis) 1`] = `
 }
 `;
 
+exports[`TemplateSkeleton matches the layout snap for thornbury (Thornbury) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(36, 84, 63)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(36, 84, 63)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(36, 84, 63)",
+      "italic": false,
+      "text": "Projects",
+    },
+    {
+      "color": "rgb(36, 84, 63)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(36, 84, 63)",
+      "italic": false,
+      "text": "Skills",
+    },
+  ],
+  "id": "thornbury",
+  "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
 exports[`TemplateSkeleton matches the layout snap for tidewater (Tidewater) 1`] = `
 {
   "avatarSizes": [],
@@ -2030,6 +2848,44 @@ exports[`TemplateSkeleton matches the layout snap for violet (Violet) 1`] = `
   ],
   "id": "violet",
   "layout": "single",
+  "railBg": null,
+  "railOnRight": false,
+}
+`;
+
+exports[`TemplateSkeleton matches the layout snap for vistula (Vistula) 1`] = `
+{
+  "avatarSizes": [],
+  "darkHeaderBg": null,
+  "headings": [
+    {
+      "color": "rgb(142, 47, 60)",
+      "italic": false,
+      "text": "Education",
+    },
+    {
+      "color": "rgb(142, 47, 60)",
+      "italic": false,
+      "text": "Skills",
+    },
+    {
+      "color": "rgb(142, 47, 60)",
+      "italic": false,
+      "text": "Summary",
+    },
+    {
+      "color": "rgb(142, 47, 60)",
+      "italic": false,
+      "text": "Experience",
+    },
+    {
+      "color": "rgb(142, 47, 60)",
+      "italic": false,
+      "text": "Projects",
+    },
+  ],
+  "id": "vistula",
+  "layout": "asymmetric",
   "railBg": null,
   "railOnRight": false,
 }

@@ -19,6 +19,9 @@ const BASE_URL = process.env.THUMBS_BASE_URL ?? "http://localhost:3000";
 const OUT_DIR = resolve("public/template-thumbs");
 /** Tiles top out near 270 CSS px wide; 2x keeps them sharp on retina. */
 const WIDTH = 540;
+/** Device rows at a scaled sheet's foot that can be blended with the dialog
+ * (one CSS px at deviceScaleFactor 2). */
+const BLENDED_EDGE_ROWS = 2;
 
 const browser = await chromium.launch();
 try {
@@ -54,13 +57,21 @@ try {
 
     // Tiles show the top of the sheet at A4 proportions (210:297). A short
     // sample is lengthened by repeating its bottom row, so a sidebar's band
-    // runs to the foot of the page the way it does in the PDF.
+    // runs to the foot of the page the way it does in the PDF. The sheet is
+    // scaled, so its foot usually falls between device pixels and the last
+    // row or two are the paper blended with the dialog behind it: repeating
+    // that row drew a grey strip across the bottom of the tile (Dhow). Those
+    // rows are dropped first, so the repeated row is the paper itself.
     const { width, height } = await sharp(png).metadata();
     const a4Height = Math.round((width * 297) / 210);
+    const paperHeight = height - BLENDED_EDGE_ROWS;
     const fitted =
       height >= a4Height
         ? sharp(png).extract({ left: 0, top: 0, width, height: a4Height })
-        : sharp(png).extend({ bottom: a4Height - height, extendWith: "copy" });
+        : sharp(await sharp(png).extract({ left: 0, top: 0, width, height: paperHeight }).png().toBuffer()).extend({
+            bottom: a4Height - paperHeight,
+            extendWith: "copy",
+          });
     const file = `${id}.webp`;
     await sharp(await fitted.png().toBuffer())
       .resize({ width: WIDTH })
