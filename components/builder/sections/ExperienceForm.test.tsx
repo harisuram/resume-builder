@@ -193,6 +193,99 @@ describe.each([
     );
   });
 
+  it("shows the original bullets with Undo after an AI rewrite", async () => {
+    mockOptimize.mockResolvedValue(["Improved page load speed", "Mentored new hires"]);
+    act(() => {
+      useBuilderStore.getState().addListItem(sectionKey, {
+        company: "Acme",
+        role: "Eng",
+        startDate: "2020-01",
+        bullets: ["Made pages load faster", "", "Helped new hires"],
+      });
+    });
+    render(<ExperienceForm sectionKey={sectionKey} title={title} help="help" />);
+
+    await userEvent.click(screen.getByRole("button", { name: /Make ATS-friendly/ }));
+
+    await waitFor(() =>
+      expect(useBuilderStore.getState().sections[sectionKey]![0].bullets).toEqual([
+        "Improved page load speed",
+        "Mentored new hires",
+      ]),
+    );
+    const original = screen.getByText("Original:").parentElement!;
+    expect(original).toHaveTextContent("Made pages load faster");
+    expect(original).toHaveTextContent("Helped new hires");
+    await userEvent.click(screen.getByRole("button", { name: "Undo AI rewrite" }));
+    expect(useBuilderStore.getState().sections[sectionKey]![0].bullets).toEqual([
+      "Made pages load faster",
+      "",
+      "Helped new hires",
+    ]);
+    expect(screen.queryByRole("button", { name: "Undo AI rewrite" })).not.toBeInTheDocument();
+  });
+
+  it("drops the Undo once a bullet is edited again", async () => {
+    mockOptimize.mockResolvedValue(["Improved page load speed"]);
+    act(() => {
+      useBuilderStore.getState().addListItem(sectionKey, { company: "Acme", role: "Eng", startDate: "2020-01", bullets: ["Made pages load faster"] });
+    });
+    render(<ExperienceForm sectionKey={sectionKey} title={title} help="help" />);
+    await userEvent.click(screen.getByRole("button", { name: /Make ATS-friendly/ }));
+    await screen.findByRole("button", { name: "Undo AI rewrite" });
+
+    await userEvent.type(screen.getByLabelText("Bullet 1"), "!");
+
+    expect(screen.queryByRole("button", { name: "Undo AI rewrite" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the person's own wording for a bullet the AI added claims to", async () => {
+    mockOptimize.mockResolvedValue(["Cut page load time by 40% with Kubernetes", "Mentored new hires"]);
+    act(() => {
+      useBuilderStore.getState().addListItem(sectionKey, {
+        company: "Acme",
+        role: "Eng",
+        startDate: "2020-01",
+        bullets: ["Made pages load faster", "Helped new hires"],
+      });
+    });
+    render(
+      <>
+        <ExperienceForm sectionKey={sectionKey} title={title} help="help" />
+        <ToastHost />
+      </>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /Make ATS-friendly/ }));
+
+    await waitFor(() =>
+      expect(useBuilderStore.getState().sections[sectionKey]![0].bullets).toEqual([
+        "Made pages load faster",
+        "Mentored new hires",
+      ]),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(/“40%”, “Kubernetes”.*kept as you wrote it/);
+  });
+
+  it("leaves the bullets alone when every rewritten bullet adds a claim", async () => {
+    mockOptimize.mockResolvedValue(["Led a team of 5 engineers"]);
+    act(() => {
+      useBuilderStore.getState().addListItem(sectionKey, { company: "Acme", role: "Eng", startDate: "2020-01", bullets: ["Led the backend team"] });
+    });
+    render(
+      <>
+        <ExperienceForm sectionKey={sectionKey} title={title} help="help" />
+        <ToastHost />
+      </>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /Make ATS-friendly/ }));
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/“5”.*wasn't changed/));
+    expect(useBuilderStore.getState().sections[sectionKey]![0].bullets).toEqual(["Led the backend team"]);
+    expect(screen.queryByRole("button", { name: "Undo AI rewrite" })).not.toBeInTheDocument();
+  });
+
   it("hides the AI button once the free quota is hit", async () => {
     mockOptimize.mockRejectedValue(
       new AiLimitError("The free AI rewrite limit is used up. Try another writing tool, or polish this section yourself."),
@@ -381,3 +474,38 @@ describe("built-in suggested points", () => {
   });
 });
 
+
+describe("future start dates", () => {
+  it("warns, without blocking, when a role starts after this month", () => {
+    const next = new Date();
+    const year = next.getFullYear() + 1;
+    act(() => {
+      useBuilderStore.getState().addListItem("experience", {
+        company: "Acme",
+        role: "Engineer",
+        startDate: `${year}-03`,
+        endDate: undefined,
+        current: true,
+        bullets: ["Built things"],
+      });
+    });
+    render(<ExperienceForm sectionKey="experience" title="Experience" help="help" />);
+    expect(screen.getByRole("status", { name: "" })).toHaveTextContent("This start date is in the future.");
+    expect(screen.getByLabelText("Start date")).not.toHaveAttribute("aria-invalid");
+    expect(useBuilderStore.getState().sectionStatus.experience).toBe("complete");
+  });
+
+  it("says nothing for a past start date", () => {
+    act(() => {
+      useBuilderStore.getState().addListItem("experience", {
+        company: "Acme",
+        role: "Engineer",
+        startDate: "2019-03",
+        endDate: "2020-01",
+        bullets: ["Built things"],
+      });
+    });
+    render(<ExperienceForm sectionKey="experience" title="Experience" help="help" />);
+    expect(screen.queryByText(/start date is in the future/)).not.toBeInTheDocument();
+  });
+});

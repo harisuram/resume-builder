@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/ui/Logo";
+import { SiteMobileMenu } from "@/components/site/SiteMobileMenu";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { ctaPrimary } from "@/components/ui/cta";
 
@@ -42,6 +43,7 @@ export function SiteHeader({ home = false }: { home?: boolean }) {
               Start building
             </span>
           </Link>
+          <SiteMobileMenu links={HEADER_LINKS} />
         </div>
       </div>
     </header>

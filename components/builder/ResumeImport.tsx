@@ -18,6 +18,7 @@ import { ACCEPT_RESUME_FILES } from "@/lib/resumeImport/extractText";
 import { resolvedHeadingLabel } from "@/lib/resumeImport/synonyms";
 import type { ImportedResume } from "@/lib/resumeImport/normalize";
 import { persistCurrentResume } from "@/lib/persistResume";
+import { useFieldAttention } from "@/lib/fieldAttention";
 import { hasAnyResumeValue, useBuilderStore } from "@/lib/store";
 import { showToast } from "@/lib/toast";
 
@@ -106,6 +107,9 @@ export function ResumeImportProvider({
       try {
         const imported = await importResumeFromFile(file, setProgress);
         applyImportedResume(imported);
+        // Imported values were never typed, so no field has been "left":
+        // show what needs fixing now instead of on a field-by-field blur.
+        useFieldAttention.getState().revealErrors();
         persistCurrentResume("Imported, but couldn't update the copy saved on this device.");
         setResult(imported);
         onImportedRef.current?.();

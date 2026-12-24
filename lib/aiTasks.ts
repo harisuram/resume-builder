@@ -20,11 +20,22 @@ export const MAX_PROJECT_DESCRIPTION_LEN = 600;
 /** One cover letter paragraph — the opening, the "why", the close. */
 export const MAX_LETTER_PARAGRAPH_LEN = 1200;
 
+/** Every rewrite rephrases only. The app also checks each answer against
+ * the person's text (lib/aiGrounding.ts) and puts back anything that adds
+ * a claim, since a model can still ignore this. */
+const NO_NEW_CLAIMS =
+  "Rephrase only: every fact in your answer must already be in the input. Never add " +
+  "numbers, metrics, percentages, money, durations, dates, team sizes, tools, " +
+  "technologies, employers, clients, titles, certifications, or outcomes the input " +
+  "doesn't state, even if they seem likely; if a point has no number, leave it " +
+  "without one. ";
+
 const BULLETS_SYSTEM_PROMPT =
   "You rewrite resume experience bullets to be ATS-friendly: strong action verbs, " +
   "one concise line each (under ~20 words), plain text with no markdown or special " +
-  "characters. Keep any numbers already present; never invent facts, metrics, or " +
-  "outcomes that aren't implied by the input. Return exactly as many bullets as " +
+  "characters. Keep any numbers already present. " +
+  NO_NEW_CLAIMS +
+  "Return exactly as many bullets as " +
   'given, same order, as strict JSON: {"bullets": ["...", ...]}.';
 
 const SUGGEST_SYSTEM_PROMPT =
@@ -39,25 +50,27 @@ const SUGGEST_SYSTEM_PROMPT =
 const SUMMARY_SYSTEM_PROMPT =
   "You rewrite a professional resume summary to be ATS-friendly: 2–4 concise " +
   "sentences, plain text, no markdown, no first-person pronouns (no I/me/my). " +
-  "Keep any numbers already present; never invent employers, titles, skills, " +
-  "metrics, or outcomes that aren't implied by the input. Stay under 800 " +
+  "Keep any numbers already present. " +
+  NO_NEW_CLAIMS +
+  "Stay under 800 " +
   'characters. Return strict JSON: {"summary": "..."}.';
 
 const PROJECT_SYSTEM_PROMPT =
   "You rewrite a resume project description to be ATS-friendly: 1–3 concise " +
   "sentences, plain text, no markdown, no first-person pronouns (no I/me/my). " +
   "Lead with what was built and the impact; weave in technologies already " +
-  "listed when they fit naturally. Keep any numbers already present; never " +
-  "invent features, metrics, or outcomes that aren't implied by the input. " +
-  "Stay under 600 characters. Return strict JSON: {\"description\": \"...\"}.";
+  "listed when they fit naturally. Keep any numbers already present. " +
+  NO_NEW_CLAIMS +
+  "Never invent features. Stay under 600 characters. Return strict JSON: {\"description\": \"...\"}.";
 
 const COVER_LETTER_SYSTEM_PROMPT =
   "You rewrite ONE paragraph of a cover letter to be clear, confident, and " +
   "specific. First person (I/me/my) is expected here, unlike resume text. Keep " +
   "a warm, professional tone; plain text with no markdown, no greeting or " +
   "sign-off, and no placeholders like [Company]. Keep every fact and number " +
-  "already present; never invent employers, skills, metrics, or outcomes that " +
-  "aren't implied by the input. Keep it a similar length to the input and under " +
+  "already present. " +
+  NO_NEW_CLAIMS +
+  "Keep it a similar length to the input and under " +
   '1200 characters. Return strict JSON: {"text": "..."}.';
 
 /** The JSON object in an AI answer, or null when there isn't a usable one. */

@@ -95,6 +95,54 @@ describe("ProjectsForm", () => {
     expect(screen.getByRole("button", { name: /Make ATS-friendly/ })).toBeDisabled();
   });
 
+  it("shows the original description with Undo after an AI rewrite", async () => {
+    mockOptimize.mockResolvedValue("Built a resume editor in React with a live preview.");
+    act(() =>
+      useBuilderStore.getState().addListItem("projects", {
+        name: "Resume Builder",
+        description: "I made a resume site with live preview.",
+        technologies: ["React"],
+      }),
+    );
+    render(<ProjectsForm />);
+
+    await userEvent.click(screen.getByRole("button", { name: /Make ATS-friendly/ }));
+
+    await waitFor(() =>
+      expect(useBuilderStore.getState().sections.projects![0].description).toBe(
+        "Built a resume editor in React with a live preview.",
+      ),
+    );
+    expect(screen.getByText(/Original:/).parentElement).toHaveTextContent(
+      "Original: I made a resume site with live preview.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Undo AI rewrite" }));
+    expect(useBuilderStore.getState().sections.projects![0].description).toBe("I made a resume site with live preview.");
+    expect(screen.queryByRole("button", { name: "Undo AI rewrite" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the description when the AI rewrite adds a tool or a number", async () => {
+    mockOptimize.mockResolvedValue("Built a resume editor on Kubernetes used by 10,000 people.");
+    act(() =>
+      useBuilderStore.getState().addListItem("projects", {
+        name: "Resume Builder",
+        description: "I made a resume site.",
+        technologies: ["React"],
+      }),
+    );
+    render(
+      <>
+        <ProjectsForm />
+        <ToastHost />
+      </>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /Make ATS-friendly/ }));
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/“10,000”, “Kubernetes”/));
+    expect(useBuilderStore.getState().sections.projects![0].description).toBe("I made a resume site.");
+  });
+
   it("replaces the description with the AI-optimized version on success", async () => {
     mockOptimize.mockResolvedValue("Built a browser resume editor with live preview.");
     act(() =>

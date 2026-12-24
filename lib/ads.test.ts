@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
   ADSENSE_CLIENT_ID,
@@ -73,8 +73,10 @@ describe("adsTxtBody", () => {
     );
   });
 
-  it("keeps public/ads.txt identical to the generated publisher line", () => {
-    const file = readFileSync(join(__dirname, "../public/ads.txt"), "utf8");
-    expect(file).toBe(adsTxtBody());
+  it("has one source for /ads.txt: the route, not also a public file", () => {
+    // Both at once make Next answer /ads.txt with a 500 ("conflicting public
+    // file and page file").
+    expect(existsSync(join(__dirname, "../app/ads.txt/route.ts"))).toBe(true);
+    expect(existsSync(join(__dirname, "../public/ads.txt"))).toBe(false);
   });
 });

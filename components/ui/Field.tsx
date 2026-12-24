@@ -79,6 +79,7 @@ export function FieldGroup({
   label,
   hint,
   error,
+  warning,
   required,
   children,
   htmlFor,
@@ -90,6 +91,9 @@ export function FieldGroup({
    * paired with an onBlur-driven "touched" flag so it only appears once the
    * user has actually left the field. */
   error?: string;
+  /** Shown instead of the hint (an error wins): something worth a second
+   * look that doesn't block, like a start date in the future. */
+  warning?: string;
   required?: boolean;
   children: ReactNode;
   htmlFor?: string;
@@ -115,13 +119,23 @@ export function FieldGroup({
         {labelRight ? <div className="ml-auto shrink-0">{labelRight}</div> : null}
       </div>
       {children}
-      {error ? (
-        <p role="alert" id={errorId} className="mt-1 text-[11.5px] text-red-600">
-          {error}
-        </p>
-      ) : (
-        hint && <p className="mt-1 text-[11.5px] text-[var(--color-ink-faint)]">{hint}</p>
-      )}
+      {/* A line is always kept for the message. Errors appear on blur, and
+          one that pushed the form down would move the button being clicked
+          (Next, Add, a second field) out from under the pointer between
+          press and release, so the click was lost. */}
+      <div data-field-message="" className="mt-1 min-h-[1.5em] text-[11.5px] leading-[1.5]">
+        {error ? (
+          <p role="alert" id={errorId} className="text-red-600">
+            {error}
+          </p>
+        ) : warning ? (
+          <p role="status" className="text-amber-700 dark:text-amber-400">
+            {warning}
+          </p>
+        ) : (
+          hint && <p className="text-[var(--color-ink-faint)]">{hint}</p>
+        )}
+      </div>
     </div>
   );
 }

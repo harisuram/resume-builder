@@ -2,7 +2,9 @@ import { resolveSectionOrder, SECTION_ORDER } from "./persona";
 import { formatDateOfBirth, getRenderableSections, hasSectionContent, personalDetailRows } from "./resume";
 import { useBuilderStore } from "./store";
 import type { ResumeData, SectionKey } from "./types";
-import { getPersonalDetailsErrors, isSectionValid, validateDateOfBirth, validateNationality } from "./validation";
+import { loadResumeData } from "./storage";
+import { normalizePersonalDetails } from "./resumeImport/normalize";
+import { getPersonalDetailsErrors, MAX_NOTICE_PERIOD_LENGTH, MAX_VISA_STATUS_LENGTH, isSectionValid, validateDateOfBirth, validateNationality } from "./validation";
 import { GENDER_OPTIONS, MARITAL_STATUS_OPTIONS, type PersonalDetails } from "./types";
 
 const TODAY = new Date(2026, 9, 11);
@@ -171,5 +173,58 @@ describe("personal details — strict values", () => {
     expect(personalDetailRows(corrupt)).toEqual([]);
     expect(isSectionValid("personalDetails", { personalDetails: corrupt })).toBe(false);
     expect(isSectionValid("personalDetails", { personalDetails: "Indian" as unknown as PersonalDetails })).toBe(false);
+  });
+});
+
+describe("visa status and notice period", () => {
+  it("print after the other details, and only when filled", () => {
+    expect(personalDetailRows({ nationality: "Indian", visaStatus: " H-1B ", noticePeriod: "Immediate" })).toEqual([
+      { label: "Nationality", value: "Indian" },
+      { label: "Visa status", value: "H-1B" },
+      { label: "Notice period", value: "Immediate" },
+    ]);
+    expect(personalDetailRows({ nationality: "Indian", visaStatus: "", noticePeriod: "   " })).toEqual([
+      { label: "Nationality", value: "Indian" },
+    ]);
+  });
+
+  it("count as content on their own and are length-checked", () => {
+    expect(hasSectionContent(makeData({ sections: { personalDetails: { noticePeriod: "2 months" } } }), "personalDetails")).toBe(true);
+    expect(getPersonalDetailsErrors({ visaStatus: "x".repeat(MAX_VISA_STATUS_LENGTH + 1) }).visaStatus).toBeTruthy();
+    expect(getPersonalDetailsErrors({ noticePeriod: "x".repeat(MAX_NOTICE_PERIOD_LENGTH + 1) }).noticePeriod).toBeTruthy();
+    expect(getPersonalDetailsErrors({ visaStatus: "Citizen", noticePeriod: "30 days" })).toEqual(
+      expect.objectContaining({ visaStatus: undefined, noticePeriod: undefined }),
+    );
+  });
+
+  it("an old draft saved before the fields existed still loads and prints", () => {
+    const old = makeData({
+      sections: { personalDetails: { dateOfBirth: "1998-03-05", nationality: "Indian" } },
+      sectionStatus: { personalDetails: "complete" },
+    });
+    window.localStorage.clear();
+    window.localStorage.setItem("resumeData", JSON.stringify(old));
+    const loaded = loadResumeData();
+    expect(loaded).not.toBeNull();
+    useBuilderStore.getState().loadFromData(loaded!);
+    const details = useBuilderStore.getState().sections.personalDetails;
+    expect(details).toEqual({ dateOfBirth: "1998-03-05", nationality: "Indian" });
+    expect(getPersonalDetailsErrors(details ?? {})).toEqual(expect.objectContaining({ visaStatus: undefined, noticePeriod: undefined }));
+    expect(personalDetailRows(details)).toEqual([
+      { label: "Date of birth", value: "5 March 1998" },
+      { label: "Nationality", value: "Indian" },
+    ]);
+  });
+
+  it("are read from imported \"Label: value\" lines", () => {
+    expect(normalizePersonalDetails("Nationality: Indian\nVisa Status: Dependent visa\nNotice Period - 60 days")).toEqual({
+      nationality: "Indian",
+      visaStatus: "Dependent visa",
+      noticePeriod: "60 days",
+    });
+    expect(normalizePersonalDetails({ workPermit: "Open work permit", notice: "Immediate" })).toEqual({
+      visaStatus: "Open work permit",
+      noticePeriod: "Immediate",
+    });
   });
 });

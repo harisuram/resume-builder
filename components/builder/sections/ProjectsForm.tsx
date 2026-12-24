@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { AiActions } from "@/components/ai/AiControls";
+import { AiActions, AiRewriteUndo } from "@/components/ai/AiControls";
 import { Button } from "@/components/ui/Button";
 import { ChipInput } from "@/components/ui/ChipInput";
 import { FieldGroup, TextArea, TextInput } from "@/components/ui/Field";
 import { AI_MESSAGES, AiLimitError, optimizeProjectDescription } from "@/lib/ai";
+import { groundTextRewrite, rejectedRewriteMessage } from "@/lib/aiGrounding";
 import { ensureAiSource } from "@/lib/aiSource";
 import { SKILL_CATALOG } from "@/lib/catalogs";
 import { useBuilderStore } from "@/lib/store";
@@ -30,21 +31,34 @@ export function ProjectsForm() {
   const { touch, errorFor } = useTouchedFields();
   const { available: aiAvailable, markLimited } = useAiAvailable();
   const [optimizingIndex, setOptimizingIndex] = useState<number | null>(null);
+  /** Each project's last AI rewrite, offered for undo until it's edited. */
+  const [rewrites, setRewrites] = useState<Record<number, { original: string; rewritten: string }>>({});
+  const forgetRewrite = (index: number) =>
+    setRewrites((current) => {
+      if (!(index in current)) return current;
+      const next = { ...current };
+      delete next[index];
+      return next;
+    });
 
   const skipped = status === "skipped";
 
   async function handleOptimize(index: number, project: Project) {
-    const description = project.description.trim();
+    const original = project.description;
+    const description = original.trim();
     if (!description) return;
     if (!(await ensureAiSource())) return;
     setOptimizingIndex(index);
     try {
-      const optimized = await optimizeProjectDescription({
-        name: project.name,
-        description,
-        technologies: project.technologies ?? [],
-      });
-      updateListItem("projects", index, { description: optimized });
+      const technologies = project.technologies ?? [];
+      const optimized = await optimizeProjectDescription({ name: project.name, description, technologies });
+      const grounded = groundTextRewrite(description, optimized, [project.name, ...technologies]);
+      if (grounded.text === null) {
+        showToast(rejectedRewriteMessage(grounded.claims));
+        return;
+      }
+      updateListItem("projects", index, { description: grounded.text });
+      setRewrites((current) => ({ ...current, [index]: { original, rewritten: grounded.text! } }));
     } catch (err) {
       if (err instanceof AiLimitError) markLimited();
       showToast(err instanceof Error ? err.message : AI_MESSAGES.unavailable);
@@ -66,8 +80,17 @@ export function ProjectsForm() {
           const nameError = errorFor(`${i}.name`, errors.name);
           const descriptionError = errorFor(`${i}.description`, errors.description);
           const linkError = errorFor(`${i}.link`, errors.link);
+          const undo = rewrites[i]?.rewritten === project.description ? rewrites[i] : null;
           return (
-          <ItemCard key={i} autoFocus={i === focusIndex} onRemove={() => removeListItem("projects", i)}>
+          <ItemCard
+            key={i}
+            autoFocus={i === focusIndex}
+            onRemove={() => {
+              // Later projects move up a place, so their undo can't follow.
+              setRewrites({});
+              removeListItem("projects", i);
+            }}
+          >
             <div className="grid gap-3 sm:grid-cols-2">
               <FieldGroup label="Project name" htmlFor={`project-${i}-name`} required error={nameError}>
                 <TextInput
@@ -97,13 +120,25 @@ export function ProjectsForm() {
                 id={`project-${i}-description`}
                 rows={2}
                 value={project.description}
-                onChange={(e) => updateListItem("projects", i, { description: e.target.value })}
+                onChange={(e) => {
+                  forgetRewrite(i);
+                  updateListItem("projects", i, { description: e.target.value });
+                }}
                 onBlur={touch(`${i}.description`)}
                 placeholder="What it does and what you used to build it."
                 maxLength={MAX_DESCRIPTION_LENGTH}
                 invalid={Boolean(descriptionError)}
               />
             </FieldGroup>
+            {undo ? (
+              <AiRewriteUndo
+                original={undo.original}
+                onUndo={() => {
+                  forgetRewrite(i);
+                  updateListItem("projects", i, { description: undo.original });
+                }}
+              />
+            ) : null}
             <AiActions available={aiAvailable}>
               <Button
                 type="button"

@@ -61,11 +61,22 @@ export function hasSectionContent(data: ResumeData, key: SectionKey): boolean {
   if (data.sectionStatus[key] === "skipped") return false;
   if (key === "summary") return hasSummary(data);
   if (key === "additional") {
-    return (data.sections.additional?.items.length ?? 0) > 0;
+    return (data.sections.additional?.items ?? []).some(entryHasContent);
   }
   if (key === "personalDetails") return personalDetailRows(data.sections.personalDetails).length > 0;
   const value = data.sections[key];
-  return Array.isArray(value) && value.length > 0;
+  // An entry just added and not filled in yet doesn't count: its section
+  // would otherwise print as a heading with nothing under it.
+  return Array.isArray(value) && value.some(entryHasContent);
+}
+
+/** Whether a list entry (a job, a skill, an additional item…) has any text
+ * in it. Flags such as `current` alone don't count. */
+export function entryHasContent(entry: unknown): boolean {
+  if (typeof entry === "string") return entry.trim().length > 0;
+  if (Array.isArray(entry)) return entry.some(entryHasContent);
+  if (entry && typeof entry === "object") return Object.values(entry).some(entryHasContent);
+  return false;
 }
 
 export function hasSummary(data: ResumeData): boolean {
@@ -135,6 +146,8 @@ export function personalDetailRows(details: PersonalDetails | undefined): { labe
     { label: "Gender", value: text(details.gender) },
     { label: "Marital status", value: text(details.maritalStatus) },
     { label: "Nationality", value: text(details.nationality) },
+    { label: "Visa status", value: text(details.visaStatus) },
+    { label: "Notice period", value: text(details.noticePeriod) },
   ];
   return rows.filter((row) => row.value);
 }

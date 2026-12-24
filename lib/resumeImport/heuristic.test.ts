@@ -264,3 +264,57 @@ Software Engineer | Acme Corp | Jan 2021 – Present
     expect(parsed.sections.skills).toEqual(["React", "CSS", "Docker", "AWS"]);
   });
 });
+
+describe("import parsing fixes", () => {
+  it("never reads the end of the name line into Location", () => {
+    const r = parseResumeText("Jamie Rivera\nAustin, TX | jamie@example.com\n\nSkills\nGo, Rust");
+    expect(r.basicInfo.name).toBe("Jamie Rivera");
+    expect(r.basicInfo.location).toBe("Austin, TX");
+    const plain = parseResumeText("Priya Raman\nBengaluru\npriya@example.com\n\nSkills\nGo");
+    expect(plain.basicInfo.location).not.toContain("Priya");
+  });
+
+  it("reads 'Role - Company, City' as role, company and location", () => {
+    const r = parseResumeText(
+      "Jamie Rivera\njamie@example.com\n\nExperience\nSenior Engineer - Acme Corp, Austin, TX\nJan 2020 – Present\n• Built the billing service",
+    );
+    expect(r.sections.experience?.[0]).toMatchObject({ role: "Senior Engineer", company: "Acme Corp", location: "Austin, TX" });
+  });
+
+  it("keeps a company's legal suffix, and a hyphenated title whole", () => {
+    const r = parseResumeText(
+      "Jamie Rivera\njamie@example.com\n\nExperience\nFront-end Engineer - Acme, Inc.\nJan 2020 – Present\n• Built the billing service",
+    );
+    expect(r.sections.experience?.[0]).toMatchObject({ role: "Front-end Engineer", company: "Acme, Inc." });
+  });
+
+  it("doesn't take a degree such as B.Pharm for a website", () => {
+    const r = parseResumeText("Anita Rao\nB.Pharm | Hyderabad, Telangana | anita@example.com\n\nSkills\nGMP");
+    expect(r.basicInfo.links.portfolio).toBeUndefined();
+    const site = parseResumeText("Anita Rao\nanita.dev | anita@example.com\n\nSkills\nGMP");
+    expect(site.basicInfo.links.portfolio).toBe("anita.dev");
+  });
+
+  it("doesn't take a grade or a lone letter for a field of study", () => {
+    const r = parseResumeText(
+      "Anita Rao\nanita@example.com\n\nEducation\nB.Tech, Osmania University, C\n2014 – 2018",
+    );
+    expect(r.sections.education?.[0].fieldOfStudy).toBeUndefined();
+    expect(r.sections.education?.[0].institution).toBe("Osmania University");
+  });
+
+  it("skips a monogram above the name", () => {
+    const r = parseResumeText("JR\nJamie Rivera\njamie@example.com\n\nSkills\nGo");
+    expect(r.basicInfo.name).toBe("Jamie Rivera");
+  });
+
+  it("takes contact details from a labeled CV's Personal Information row", () => {
+    const r = parseResumeText(
+      "Jamie Rivera\nPersonal Information\nAustin, TX jamie@example.com\n+1 5125550100 linkedin.com/in/jamie-rivera\nSkills\nGo | AWS | Rust",
+    );
+    expect(r.basicInfo).toMatchObject({ email: "jamie@example.com", location: "Austin, TX" });
+    expect(r.basicInfo.links.linkedin).toBe("linkedin.com/in/jamie-rivera");
+    // Skills drawn as separate chips stay separate.
+    expect(r.sections.skills).toEqual(["Go", "AWS", "Rust"]);
+  });
+});

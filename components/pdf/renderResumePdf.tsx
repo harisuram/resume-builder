@@ -1,7 +1,8 @@
 import { pdf } from "@react-pdf/renderer";
 import type { LetterContent } from "@/lib/coverLetter";
 import type { ResumeData } from "@/lib/types";
-import { registerPdfFonts } from "./fonts";
+import { getTheme } from "@/components/templates/shared/theme";
+import { PDF_DISPLAY, PDF_SANS, PDF_SERIF, preloadPdfFonts, registerPdfFonts } from "./fonts";
 import { ResumePdfDocument } from "./ResumePdfDocument";
 
 /** Browser-side fonts path (files live in public/fonts/pdf). */
@@ -46,11 +47,20 @@ export async function renderResumePdf(
 
 /** The layout step alone, for data whose photo is already JPEG/PNG. Safe to
  * run in a Web Worker (no DOM) — see renderResumePdf.worker.tsx. */
-export function renderPreparedResumePdf(
+export async function renderPreparedResumePdf(
   data: ResumeData,
   fontBaseUrl = PDF_FONT_BASE_URL,
   letter?: LetterContent,
 ): Promise<Blob> {
   registerPdfFonts(fontBaseUrl);
+  await preloadPdfFonts(pdfFamiliesFor(data.templateId));
   return pdf(<ResumePdfDocument data={data} letter={letter} />).toBlob();
+}
+
+/** The families a template's header and contact text can be set in: the two
+ * body families, and its display face if it has one. Loaded before layout so
+ * WrapText can measure (see preloadPdfFonts). */
+export function pdfFamiliesFor(templateId: string): string[] {
+  const display = getTheme(templateId).displayFont;
+  return display ? [PDF_SANS, PDF_SERIF, PDF_DISPLAY[display]] : [PDF_SANS, PDF_SERIF];
 }

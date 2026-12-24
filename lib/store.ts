@@ -126,7 +126,7 @@ function nextStatus(
   return deriveStatus(key, sections);
 }
 
-interface BuilderState {
+export interface BuilderState {
   basicInfo: BasicInfo;
   photo: string | null;
   setPhoto: (photo: string | null) => void;

@@ -44,6 +44,8 @@ export function ChipInput({
 }) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | undefined>();
+  // Not an error: the value is on the list, so the box is just cleared.
+  const [notice, setNotice] = useState<string | undefined>();
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState<number | null>(null);
   const listboxId = useId();
@@ -60,6 +62,7 @@ export function ChipInput({
 
   function add(value: string) {
     const next = value.trim();
+    setNotice(undefined);
     if (!next) {
       setDraft("");
       setError(undefined);
@@ -70,7 +73,12 @@ export function ChipInput({
       return;
     }
     if (values.some((existing) => existing.toLowerCase() === next.toLowerCase())) {
-      setError(`That ${itemLabel} is already on the list.`);
+      // Already there: say so and clear the box, rather than leaving the
+      // duplicate typed in it as an error to delete by hand.
+      setDraft("");
+      setError(undefined);
+      setHighlight(null);
+      setNotice("Already added");
       return;
     }
     if (taken?.some((existing) => existing.toLowerCase() === next.toLowerCase())) {
@@ -138,6 +146,7 @@ export function ChipInput({
                 setHighlight(null);
                 setOpen(true);
                 if (error) setError(undefined);
+                if (notice) setNotice(undefined);
               }}
               onFocus={() => setOpen(true)}
               onKeyDown={(e) => {
@@ -208,11 +217,19 @@ export function ChipInput({
           />
         )}
       </div>
-      {error ? (
-        <p role="alert" className="mt-1 text-[11.5px] text-red-600">
-          {error}
-        </p>
-      ) : null}
+      {/* One line kept for the message, so it appearing on blur doesn't
+          move what's below out from under a click. */}
+      <div className="mt-1 min-h-[1.5em] text-[11.5px] leading-[1.5]">
+        {error ? (
+          <p role="alert" className="text-red-600">
+            {error}
+          </p>
+        ) : (
+          <p role="status" className="text-[var(--color-ink-soft)]">
+            {notice}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

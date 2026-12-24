@@ -7,6 +7,7 @@ import { Logo } from "@/components/ui/Logo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { ImportResumeButton } from "@/components/builder/ResumeImport";
 import { clearResumeData } from "@/lib/storage";
+import { useFieldAttention } from "@/lib/fieldAttention";
 import { useBuilderStore } from "@/lib/store";
 import { showToast } from "@/lib/toast";
 
@@ -65,6 +66,7 @@ export function Navbar() {
           }
           setHasSavedCopy(false);
           resetStore();
+          useFieldAttention.getState().reset();
           setConfirming(false);
         }}
       />

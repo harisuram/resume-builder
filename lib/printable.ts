@@ -1,6 +1,7 @@
 import { getNavSectionOrder, getSectionMeta } from "./persona";
 import type { BasicInfo, Education, Experience, ResumeData, SectionKey } from "./types";
-import { getBasicInfoErrors, validateEndDate } from "./validation";
+import { entryHasContent, getRenderableSections } from "./resume";
+import { getBasicInfoErrors, isSectionValid, validateEndDate } from "./validation";
 
 /**
  * What the preview and the PDF print. The forms keep every value as typed
@@ -58,10 +59,27 @@ function withoutBackwardsDates<T extends Education | Experience>(items: T[] | un
   });
 }
 
+/** Entries with nothing typed in them yet (just added) are left off the
+ * page: otherwise one prints as an entry heading with no text, and a section
+ * holding only those as a bare section heading. */
+function withoutEmptyEntries(sections: ResumeData["sections"]): ResumeData["sections"] {
+  let next = sections;
+  for (const [key, value] of Object.entries(sections) as [SectionKey, unknown][]) {
+    if (Array.isArray(value) && !value.every(entryHasContent)) {
+      next = { ...next, [key]: value.filter(entryHasContent) };
+    }
+  }
+  const additional = sections.additional;
+  if (additional && Array.isArray(additional.items) && !additional.items.every(entryHasContent)) {
+    next = { ...next, additional: { ...additional, items: additional.items.filter(entryHasContent) } };
+  }
+  return next;
+}
+
 /** The resume as the preview and the downloaded PDF print it. */
 export function printableResume(data: ResumeData): ResumeData {
   const basicInfo = printableBasicInfo(data.basicInfo);
-  let sections = data.sections;
+  let sections = withoutEmptyEntries(data.sections);
   for (const key of DATED_SECTIONS) {
     const current = sections[key] as Array<Education | Experience> | undefined;
     const next = withoutBackwardsDates(current, key);
@@ -163,4 +181,69 @@ export function resumeDownloadBlockedReason(
   if (basic.add) clauses.push(basic.add);
   if (fixes.length) clauses.push(`fix ${listPhrase(fixes)}`);
   return downloadSentence(clauses);
+}
+
+/* ── Pre-download check ────────────────────────────────────────────────── */
+
+/** One thing to look at before downloading, and where to fix it. */
+export interface DownloadIssue {
+  /** The builder step that has the field. */
+  step: "basicInfo" | SectionKey;
+  /** The field's element id on that step, when there's one field to focus. */
+  fieldId?: string;
+  /** What's wrong, as a short sentence. */
+  text: string;
+}
+
+const BASIC_FIELD_LABELS = {
+  name: "Full name",
+  email: "Email",
+  phone: "Phone",
+  location: "Location",
+  linkedin: "LinkedIn",
+  github: "GitHub",
+  portfolio: "Portfolio",
+} as const;
+
+/** Required fields that are empty or invalid, and anything filled in that
+ * the PDF will leave off or print unfinished, in builder order. Empty when
+ * the resume is ready. The download warning lists these, each linked to its
+ * field, and still lets the user download anyway. */
+export function downloadIssues(data: ResumeData): DownloadIssue[] {
+  const issues: DownloadIssue[] = [];
+  const info = data.basicInfo;
+  const errors = getBasicInfoErrors(info);
+  for (const key of ["name", "email", "location"] as const) {
+    if (!errors[key]) continue;
+    issues.push({
+      step: "basicInfo",
+      fieldId: key,
+      text: info[key].trim() ? `${BASIC_FIELD_LABELS[key]}: ${errors[key]}` : `${BASIC_FIELD_LABELS[key]} is missing.`,
+    });
+  }
+  if (errors.phone) {
+    issues.push({ step: "basicInfo", fieldId: "phone", text: `Phone: ${errors.phone} It will be left off.` });
+  }
+  for (const key of ["linkedin", "github", "portfolio"] as const) {
+    const message = errors.links[key];
+    if (message) issues.push({ step: "basicInfo", fieldId: key, text: `${BASIC_FIELD_LABELS[key]}: ${message} It will be left off.` });
+  }
+  // Sections in the order the resume prints them, only those that print.
+  for (const key of getRenderableSections(data)) {
+    if ((DATED_SECTIONS as readonly SectionKey[]).includes(key)) {
+      const items = data.sections[key] as Array<Education | Experience> | undefined;
+      const count = Array.isArray(items) ? items.filter((item) => hasBackwardsDates(item, key as DatedSection)).length : 0;
+      if (count > 0) {
+        issues.push({
+          step: key,
+          text: `${getSectionMeta(key).label}: ${count > 1 ? `${count} entries end` : "an entry ends"} before ${count > 1 ? "they start" : "it starts"}. Those dates will be left off.`,
+        });
+        continue;
+      }
+    }
+    if (!isSectionValid(key, data.sections)) {
+      issues.push({ step: key, text: `${getSectionMeta(key).label} has fields that are missing or need fixing.` });
+    }
+  }
+  return issues;
 }

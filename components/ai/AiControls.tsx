@@ -72,3 +72,37 @@ export function AiActions({ available, children }: { available: boolean; childre
     </div>
   );
 }
+
+/** Under a field the AI just rewrote: what the person had written, and a
+ * button that puts it back exactly. The form drops it once the field is
+ * edited again or Undo is pressed. */
+export function AiRewriteUndo({ original, onUndo }: { original: string | string[]; onUndo: () => void }) {
+  const lines = (Array.isArray(original) ? original : [original]).filter((line) => line.trim());
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg border border-dashed border-[var(--color-border)] px-3 py-2 text-[12px] leading-relaxed text-[var(--color-ink-soft)]">
+      {lines.length > 1 ? (
+        <>
+          <p className="font-medium">Original:</p>
+          <ul className="list-disc pl-4">
+            {lines.map((line, i) => (
+              <li key={i} className="whitespace-pre-wrap">
+                {line}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="whitespace-pre-wrap">
+          <span className="font-medium">Original:</span> {lines[0] ?? ""}
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={onUndo}
+        className="self-start font-medium text-[var(--color-accent)] underline-offset-2 transition-opacity hover:underline hover:opacity-80"
+      >
+        Undo AI rewrite
+      </button>
+    </div>
+  );
+}

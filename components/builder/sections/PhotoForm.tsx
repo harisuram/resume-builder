@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { DeleteIconButton } from "@/components/ui/DeleteIconButton";
 import { useBuilderStore } from "@/lib/store";
+import { decodeImage } from "@/lib/decodeImage";
 import { showToast } from "@/lib/toast";
 import { PhotoCropModal } from "./PhotoCropModal";
 import { SkippedNotice } from "./SkippedNotice";
@@ -26,7 +27,7 @@ export function PhotoForm() {
 
   function handleFile(file: File | undefined) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
+    if (file.type && !file.type.startsWith("image/")) {
       setError("That file doesn't look like an image.");
       return;
     }
@@ -38,11 +39,18 @@ export function PhotoForm() {
     }
     setError(undefined);
     const reader = new FileReader();
-    reader.onerror = () => {
-      setError("Couldn't read that image. Try another file.");
-      showToast("Couldn't read that image. Try another file.");
+    const unreadable = "Couldn't read that image. Use a JPG, PNG or WebP file.";
+    reader.onerror = () => setError(unreadable);
+    // The crop window opens only for an image the browser can show: one it
+    // can't (corrupt, or HEIC and the like) gets its error here, next to the
+    // button, instead of an empty crop window and a toast behind it.
+    reader.onload = () => {
+      const source = reader.result as string;
+      decodeImage(source).then(
+        () => setPendingSource(source),
+        () => setError(unreadable),
+      );
     };
-    reader.onload = () => setPendingSource(reader.result as string);
     reader.readAsDataURL(file);
   }
 

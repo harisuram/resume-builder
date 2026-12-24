@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { AiLimitNotice, AiSettingsLink } from "@/components/ai/AiControls";
+import { AiLimitNotice, AiRewriteUndo, AiSettingsLink } from "@/components/ai/AiControls";
 import { Button } from "@/components/ui/Button";
 import { DeleteIconButton } from "@/components/ui/DeleteIconButton";
 import { FieldGroup, TextInput } from "@/components/ui/Field";
 import { SuggestInput } from "@/components/ui/SuggestInput";
 import { AI_MESSAGES, AiLimitError, optimizeExperienceBullets } from "@/lib/ai";
+import { groundBulletsRewrite, partialRewriteMessage, rejectedRewriteMessage } from "@/lib/aiGrounding";
 import { ensureAiSource } from "@/lib/aiSource";
 import { ROLE_CATALOG } from "@/lib/catalogs";
 import { isCurrentExperience, PRESENT_LABEL } from "@/lib/date";
@@ -15,7 +16,7 @@ import { showToast } from "@/lib/toast";
 import type { Experience } from "@/lib/types";
 import { useAiAvailable } from "@/lib/useAiAvailable";
 import { useTouchedFields } from "@/lib/useTouchedFields";
-import { getExperienceErrors, MAX_BULLET_LENGTH, MAX_FIELD_LENGTH } from "@/lib/validation";
+import { getExperienceErrors, MAX_BULLET_LENGTH, MAX_FIELD_LENGTH, futureStartWarning } from "@/lib/validation";
 import { BulletSuggestionsModal } from "./BulletSuggestionsModal";
 import { BulletTextArea } from "./BulletTextArea";
 import { CopyBulletsButton } from "./CopyBulletsButton";
@@ -23,6 +24,8 @@ import { ItemCard, useFocusNewIndex } from "./ItemCard";
 import { SectionFormHeader } from "./SectionFormHeader";
 import { SkippedNotice } from "./SkippedNotice";
 import { MonthInput } from "@/components/ui/MonthInput";
+
+const sameBullets = (a: string[], b: string[]) => a.length === b.length && a.every((bullet, i) => bullet === b[i]);
 
 const EMPTY: Experience = { company: "", role: "", startDate: "", current: false, bullets: [""] };
 
@@ -43,6 +46,15 @@ export function ExperienceForm({
   const { focusIndex, focusNew } = useFocusNewIndex();
   const { available: aiAvailable, markLimited: markAiLimited } = useAiAvailable();
   const [optimizingIndex, setOptimizingIndex] = useState<number | null>(null);
+  /** Each entry's last AI rewrite, offered for undo until its bullets change. */
+  const [rewrites, setRewrites] = useState<Record<number, { original: string[]; rewritten: string[] }>>({});
+  const forgetRewrite = (index: number) =>
+    setRewrites((current) => {
+      if (!(index in current)) return current;
+      const next = { ...current };
+      delete next[index];
+      return next;
+    });
   const [suggestIndex, setSuggestIndex] = useState<number | null>(null);
   /** Built-in points only, because the AI choice was cancelled. */
   const [suggestLibraryOnly, setSuggestLibraryOnly] = useState(false);
@@ -77,7 +89,14 @@ export function ExperienceForm({
     setOptimizingIndex(index);
     try {
       const optimized = await optimizeExperienceBullets({ role: exp.role, company: exp.company, bullets });
-      setBullets(index, optimized);
+      const grounded = groundBulletsRewrite(bullets, optimized, [exp.role, exp.company]);
+      if (grounded.bullets === null) {
+        showToast(rejectedRewriteMessage(grounded.claims));
+        return;
+      }
+      if (grounded.kept > 0) showToast(partialRewriteMessage(grounded.claims, grounded.kept));
+      setBullets(index, grounded.bullets);
+      setRewrites((current) => ({ ...current, [index]: { original: exp.bullets, rewritten: grounded.bullets! } }));
     } catch (err) {
       if (err instanceof AiLimitError) markAiLimited();
       showToast(err instanceof Error ? err.message : AI_MESSAGES.unavailable);
@@ -102,8 +121,17 @@ export function ExperienceForm({
           const hasStart = Boolean(exp.startDate);
           const present = hasStart && isCurrentExperience(exp);
           const showPresentCheckbox = !exp.endDate;
+          const undo = rewrites[i] && sameBullets(rewrites[i].rewritten, exp.bullets) ? rewrites[i] : null;
           return (
-          <ItemCard key={i} autoFocus={i === focusIndex} onRemove={() => removeListItem(sectionKey, i)}>
+          <ItemCard
+            key={i}
+            autoFocus={i === focusIndex}
+            onRemove={() => {
+              // Later entries move up a place, so their undo can't follow.
+              setRewrites({});
+              removeListItem(sectionKey, i);
+            }}
+          >
             <div className="grid gap-3 sm:grid-cols-2">
               <FieldGroup label="Company / organization" htmlFor={`${sectionKey}-${i}-company`} required error={companyError}>
                 <TextInput
@@ -141,7 +169,7 @@ export function ExperienceForm({
                 </FieldGroup>
               </div>
               <div className="grid grid-cols-1 items-start gap-x-3 gap-y-2 sm:col-span-2 md:grid-cols-2">
-                <FieldGroup label="Start date" htmlFor={`${sectionKey}-${i}-start`}>
+                <FieldGroup label="Start date" htmlFor={`${sectionKey}-${i}-start`} warning={futureStartWarning(exp.startDate ?? "")}>
                   <MonthInput
                     id={`${sectionKey}-${i}-start`}
                     value={exp.startDate}
@@ -222,6 +250,7 @@ export function ExperienceForm({
                       <BulletTextArea
                         value={bullet}
                         onChange={(nextValue) => {
+                          forgetRewrite(i);
                           const next = [...exp.bullets];
                           next[bi] = nextValue;
                           setBullets(i, next);
@@ -248,6 +277,17 @@ export function ExperienceForm({
                   );
                 })}
               </div>
+              {undo ? (
+                <div className="mt-2">
+                  <AiRewriteUndo
+                    original={undo.original}
+                    onUndo={() => {
+                      forgetRewrite(i);
+                      setBullets(i, undo.original);
+                    }}
+                  />
+                </div>
+              ) : null}
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
                 <button
                   type="button"

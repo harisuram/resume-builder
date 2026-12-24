@@ -8,7 +8,12 @@ import { getSectionMeta } from "@/lib/persona";
 import { useBuilderStore } from "@/lib/store";
 import { GENDER_OPTIONS, MARITAL_STATUS_OPTIONS, type PersonalDetails } from "@/lib/types";
 import { useTouchedFields } from "@/lib/useTouchedFields";
-import { getPersonalDetailsErrors, MAX_NATIONALITY_LENGTH } from "@/lib/validation";
+import {
+  getPersonalDetailsErrors,
+  MAX_NATIONALITY_LENGTH,
+  MAX_NOTICE_PERIOD_LENGTH,
+  MAX_VISA_STATUS_LENGTH,
+} from "@/lib/validation";
 import { SectionFormHeader } from "./SectionFormHeader";
 import { SkippedNotice } from "./SkippedNotice";
 
@@ -38,6 +43,8 @@ export function PersonalDetailsForm() {
   const genderError = shown("gender");
   const maritalError = shown("maritalStatus");
   const nationalityError = shown("nationality");
+  const visaError = shown("visaStatus");
+  const noticeError = shown("noticePeriod");
 
   return (
     <div className="flex flex-col gap-5">
@@ -102,6 +109,28 @@ export function PersonalDetailsForm() {
               invalid={Boolean(nationalityError)}
               suggestions={NATIONALITY_CATALOG}
               suggestionLabel="Suggested nationalities"
+            />
+          </FieldGroup>
+          <FieldGroup label="Visa status" htmlFor="personal-visa" error={visaError}>
+            <TextInput
+              id="personal-visa"
+              value={details.visaStatus ?? ""}
+              onChange={(e) => updatePersonalDetails({ visaStatus: e.target.value })}
+              onBlur={touch("visaStatus")}
+              placeholder="Employment visa, transferable"
+              maxLength={MAX_VISA_STATUS_LENGTH}
+              invalid={Boolean(visaError)}
+            />
+          </FieldGroup>
+          <FieldGroup label="Notice period" htmlFor="personal-notice" error={noticeError}>
+            <TextInput
+              id="personal-notice"
+              value={details.noticePeriod ?? ""}
+              onChange={(e) => updatePersonalDetails({ noticePeriod: e.target.value })}
+              onBlur={touch("noticePeriod")}
+              placeholder="30 days"
+              maxLength={MAX_NOTICE_PERIOD_LENGTH}
+              invalid={Boolean(noticeError)}
             />
           </FieldGroup>
           <p className="text-[12px] text-[var(--color-ink-faint)] sm:col-span-2">

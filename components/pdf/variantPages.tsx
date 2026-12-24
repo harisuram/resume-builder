@@ -1,4 +1,4 @@
-import { Image, Page, Text, View } from "@react-pdf/renderer";
+import { Image, Page, Path, Svg, Text, View } from "@react-pdf/renderer";
 import type { Style } from "@react-pdf/types";
 import type { ReactNode } from "react";
 import { hasAvatar, visiblePhoto } from "@/components/templates/shared/atoms";
@@ -24,7 +24,7 @@ import type { BasicInfo, ResumeData, SectionKey } from "@/lib/types";
 import { CoverLetterBody } from "./CoverLetterBody";
 import { PDF_DISPLAY, PDF_SERIF } from "./fonts";
 import { PdfIcon } from "./PdfIcon";
-import { WrapText } from "./WrapText";
+import { WrapText, WrapWidth } from "./WrapText";
 import {
   Avatar,
   BreakAnchor,
@@ -35,6 +35,9 @@ import {
   INK_SOFT,
   PdfSection,
   SectionHeading,
+  SectionHeadingMark,
+  HEADING_KEEP_PT,
+  type CardParts,
   WHITE,
   contactItems,
   itemGap,
@@ -69,7 +72,9 @@ export function VariantPages({ data, theme, letter }: { data: ResumeData; theme:
         ...(theme.variant === "laureate" ? { fontFamily: PDF_SERIF } : {}),
         ...(tessera ? { backgroundColor: TESSERA_GROUND } : {}),
         paddingTop: pt(PAGE_INSET_PX),
-        paddingBottom: pt(PAGE_PAD_Y_PX),
+        // Tessera: room below the flow for the last card's bottom padding,
+        // which TesseraCard draws there (see CardFoot).
+        paddingBottom: pt(PAGE_PAD_Y_PX) + (tessera ? CARD_PAD_Y : 0),
       }}
     >
       <VariantHeader data={data} theme={theme} />
@@ -80,35 +85,208 @@ export function VariantPages({ data, theme, letter }: { data: ResumeData; theme:
           // No paddingBottom: the Page's own paddingBottom reserves the margin.
           // Body padding that doesn't fit below the last line makes react-pdf
           // start a new page holding only the padding — a blank last page.
-          gap: pt(tessera ? 14 : 20),
+          // Tessera: a card's bottom padding is drawn below it (CardFoot), in
+          // this gap, so it's never padding react-pdf can push to a new page.
+          gap: tessera ? pt(14) + CARD_PAD_Y : pt(20),
         }}
       >
         {letter ? (
-          <Card on={tessera}>
-            <CoverLetterBody letter={letter} name={data.basicInfo.name || "Your Name"} theme={theme} ink={surface} />
-          </Card>
+          tessera ? (
+            <TesseraCard
+              head={null}
+              keepPt={0}
+              body={<CoverLetterBody letter={letter} name={data.basicInfo.name || "Your Name"} theme={theme} ink={surface} />}
+            />
+          ) : (
+            <View>
+              <CoverLetterBody letter={letter} name={data.basicInfo.name || "Your Name"} theme={theme} ink={surface} />
+            </View>
+          )
         ) : null}
         {!letter && hasSummary(data) && (
-          <Card on={tessera}>
-            <SectionHeading theme={theme} section="summary" title={SUMMARY_COPY.label} ink={surface} />
-            <VariantSummary text={data.sections.summary ?? ""} theme={theme} />
-          </Card>
+          tessera ? (
+            <TesseraCard
+              head={<SectionHeadingMark theme={theme} section="summary" title={SUMMARY_COPY.label} ink={surface} />}
+              keepPt={HEADING_KEEP_PT}
+              body={<VariantSummary text={data.sections.summary ?? ""} theme={theme} />}
+            />
+          ) : (
+            <View>
+              <SectionHeading theme={theme} section="summary" title={SUMMARY_COPY.label} ink={surface} />
+              <VariantSummary text={data.sections.summary ?? ""} theme={theme} />
+            </View>
+          )
         )}
-        {!letter && sections.map((key) => (
-          <Card key={key} on={tessera}>
-            <VariantSection section={key} data={data} theme={theme} ink={surface} width={bodyWidth(side)} />
-          </Card>
-        ))}
+        {!letter && sections.map((key) =>
+          tessera ? (
+            <PdfSection key={key} section={key} data={data} theme={theme} ink={surface} card={(parts) => <TesseraCard {...parts} />} />
+          ) : (
+            <View key={key}>
+              <VariantSection section={key} data={data} theme={theme} ink={surface} width={bodyWidth(side)} />
+            </View>
+          ),
+        )}
       </View>
     </Page>
   );
 }
 
-function Card({ on, children }: { on: boolean; children: ReactNode }) {
-  if (!on) return <View>{children}</View>;
+/* ------------------------------------------------------------ Tessera cards */
+
+// In pt (px × 0.75). Not pt(): this module and ResumePdfDocument import
+// each other, so its exports aren't set yet while this module first runs.
+const CARD_RADIUS = 12 * 0.75;
+const CARD_PAD_Y = 18 * 0.75;
+const CARD_PAD_X = 20 * 0.75;
+const SEAM_OVERLAP = 1;
+
+/** Where a card has been drawn, filled in by react-pdf's render callbacks:
+ * those run for every page as the document is paginated, and once more per
+ * finished page. */
+class CardTrack {
+  /** The page the card's head is on (the last one it was laid out on: a head
+   * that moves is laid out on the page it leaves first). */
+  private head = 0;
+  /** Every page the body was laid out on. */
+  private readonly body = new Set<number>();
+
+  constructor(private readonly hasHead: boolean) {}
+
+  headOn(page: number) {
+    this.head = page;
+  }
+
+  /** Records that the body is laid out on `page`; true when that's a page
+   * after the one the card starts on. */
+  bodyContinuesOn(page: number): boolean {
+    this.body.add(page);
+    const start = this.hasHead ? this.head : Math.min(...this.body);
+    return page > start;
+  }
+}
+
+/**
+ * A Tessera section card, drawn the way the HTML's `box-decoration-break:
+ * clone` draws it in print: a card that moves to the next page takes its
+ * background and padding with it, and a card that splits keeps its padding
+ * (and rounded corners) on both pages.
+ *
+ * react-pdf can't do either with one View: a split View loses the padding
+ * and radius at the break, and a card whose heading moved on left its top
+ * padding behind as an empty white card. So the card is two blocks:
+ *
+ * - the head (top padding, heading, and the first entry where entries are
+ *   unbreakable) is one unbreakable block that also reserves `keepPt` below
+ *   itself for the first lines that follow. When that doesn't fit, nothing
+ *   of the card stays on the page: react-pdf moves the whole card.
+ * - the body holds the rest. Two `fixed` children (react-pdf repeats them in
+ *   every part of a split View) draw the padding at a break: CardTop adds the
+ *   top padding where the body continues on a new page, CardFoot the bottom
+ *   padding below every part.
+ *
+ * The bottom padding is never in the flow: CardFoot draws it below the card,
+ * in the gap to the next card or in room the page keeps below its flow. In
+ * the flow, padding that didn't fit under the last line would make react-pdf
+ * start a page holding only that padding.
+ */
+function TesseraCard({ head, keepPt, body }: CardParts) {
+  const hasHead = head !== null && head !== undefined && head !== false;
+  const track = new CardTrack(hasHead);
+  const hasBody = body !== null && body !== undefined && body !== false;
   return (
-    <View style={{ backgroundColor: WHITE, borderRadius: pt(12), paddingVertical: pt(18), paddingHorizontal: pt(20) }}>
-      {children}
+    <View>
+      {hasHead && (
+        <View wrap={false} style={hasBody ? { paddingBottom: keepPt, marginBottom: -keepPt } : undefined}>
+          <View
+            render={({ pageNumber }) => {
+              track.headOn(pageNumber);
+              return null;
+            }}
+          />
+          <View
+            style={{
+              backgroundColor: WHITE,
+              borderTopLeftRadius: CARD_RADIUS,
+              borderTopRightRadius: CARD_RADIUS,
+              paddingTop: CARD_PAD_Y,
+              paddingHorizontal: CARD_PAD_X,
+            }}
+          >
+            {head}
+          </View>
+          {!hasBody && <CardFootSlot />}
+        </View>
+      )}
+      {hasBody && (
+        <View
+          style={{
+            backgroundColor: WHITE,
+            // Under a head, the body overlaps it by a point (and takes the
+            // point back as padding): two white boxes that only touch leave a
+            // hairline of the page ground between them when antialiased.
+            ...(hasHead
+              ? { marginTop: -SEAM_OVERLAP, paddingTop: SEAM_OVERLAP }
+              : { borderTopLeftRadius: CARD_RADIUS, borderTopRightRadius: CARD_RADIUS, paddingTop: CARD_PAD_Y }),
+            paddingHorizontal: CARD_PAD_X,
+          }}
+        >
+          <View fixed render={({ pageNumber }) => <CardTop continued={track.bodyContinuesOn(pageNumber)} />} />
+          {body}
+          <CardFootSlot fixed />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Top of a card continued from the previous page: its padding, and the
+ * ground showing round its corners. */
+function CardTop({ continued }: { continued: boolean }) {
+  if (!continued) return null;
+  return (
+    <View style={{ height: CARD_PAD_Y }}>
+      <CornerMask side="left" />
+      <CornerMask side="right" />
+    </View>
+  );
+}
+
+/** Where a card's bottom padding goes: just below the card (or below the
+ * part of it on this page). `fixed` repeats it in every part of a split body. */
+function CardFootSlot({ fixed = false }: { fixed?: boolean }) {
+  return (
+    <View fixed={fixed} style={{ position: "absolute", left: 0, right: 0, bottom: -CARD_PAD_Y }}>
+      <CardFoot />
+    </View>
+  );
+}
+
+/** A card's bottom padding, with its rounded corners. */
+function CardFoot() {
+  return (
+    <View
+      style={{
+        // Reaching a point up into the card, over the antialiased seam.
+        height: CARD_PAD_Y + SEAM_OVERLAP,
+        marginTop: -SEAM_OVERLAP,
+        backgroundColor: WHITE,
+        borderBottomLeftRadius: CARD_RADIUS,
+        borderBottomRightRadius: CARD_RADIUS,
+      }}
+    />
+  );
+}
+
+/** The page ground over one top corner of a continued card, rounding it. */
+function CornerMask({ side }: { side: "left" | "right" }) {
+  const r = CARD_RADIUS;
+  // The corner square less the quarter disc the card keeps.
+  const d = side === "left" ? `M0 0 H${r} A${r} ${r} 0 0 0 0 ${r} Z` : `M${r} 0 H0 A${r} ${r} 0 0 1 ${r} ${r} Z`;
+  return (
+    <View style={{ position: "absolute", top: 0, width: r, height: r, ...(side === "left" ? { left: -CARD_PAD_X } : { right: -CARD_PAD_X }) }}>
+      <Svg width={r} height={r}>
+        <Path d={d} fill={TESSERA_GROUND} />
+      </Svg>
     </View>
   );
 }
@@ -371,6 +549,10 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
   const photo = visiblePhoto(data);
   const avatar = (sizePx: number, fill: string) =>
     hasAvatar(data, theme) ? <Avatar name={name} photo={photo} fill={fill} size={pt(sizePx)} /> : null;
+  // Room an avatar and the gap after it take from a header row.
+  const avatarRoom = (sizePx: number, gapPx: number) => (hasAvatar(data, theme) ? pt(sizePx) + pt(gapPx) : 0);
+  // The line the name and contact text have, for WrapText (see WrapWidth).
+  const within = (width: number, node: ReactNode) => <WrapWidth.Provider value={width}>{node}</WrapWidth.Provider>;
   // A band runs up to the paper edge and takes the page's top inset inside
   // itself, as the plain single-column band does.
   const band = (topPx: number, bottomPx: number): Style => ({
@@ -403,7 +585,7 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
             </Text>
           </View>
           <View style={{ marginTop: pt(12) }}>
-            <ContactLine info={info} color={INK_SOFT} />
+            {within(bodyWidth(32), <ContactLine info={info} color={INK_SOFT} />)}
           </View>
         </View>
       );
@@ -412,10 +594,15 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
       return (
         <View style={{ ...band(40, 28), paddingHorizontal: pt(32), flexDirection: "row", alignItems: "center", gap: pt(24) }}>
           <View style={{ flex: 1 }}>
-            <WrapText style={{ fontFamily: display, fontWeight: 600, ...text(34, 1.25), color: WHITE }}>{name}</WrapText>
-            <View style={{ marginTop: pt(12) }}>
-              <ContactLine info={info} color={mixHex(WHITE, 85, second)} />
-            </View>
+            {within(
+              bodyWidth(32) - avatarRoom(80, 24),
+              <>
+                <WrapText style={{ fontFamily: display, fontWeight: 600, ...text(34, 1.25), color: WHITE }}>{name}</WrapText>
+                <View style={{ marginTop: pt(12) }}>
+                  <ContactLine info={info} color={mixHex(WHITE, 85, second)} />
+                </View>
+              </>,
+            )}
           </View>
           {avatar(80, mixHex(WHITE, 20, second))}
           <View style={{ position: "absolute", left: pt(32), bottom: 0, width: pt(64), height: pt(3), backgroundColor: theme.accent }} />
@@ -425,7 +612,7 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
       return (
         <View style={{ paddingHorizontal: pt(32), paddingTop: pt(16), alignItems: "center", gap: pt(12) }}>
           {avatar(72, theme.accent)}
-          <WrapText
+          {within(bodyWidth(32), <WrapText
             align="center"
             style={{
               fontFamily: PDF_SERIF,
@@ -437,7 +624,7 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
             }}
           >
             {name}
-          </WrapText>
+          </WrapText>)}
           <CenteredContact info={info} />
           <View
             style={{
@@ -456,12 +643,15 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
         <View style={{ paddingHorizontal: pt(32), paddingTop: pt(16) }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: pt(24) }}>
             {avatar(76, theme.accent)}
-            <WrapText boxStyle={{ flex: 1 }} style={{ fontFamily: display, fontWeight: 500, ...text(46, 1.05), color: second }}>
-              {name}
-            </WrapText>
+            {within(
+              bodyWidth(32) - avatarRoom(76, 24),
+              <WrapText boxStyle={{ flex: 1 }} style={{ fontFamily: display, fontWeight: 500, ...text(46, 1.05), color: second }}>
+                {name}
+              </WrapText>,
+            )}
           </View>
           <View style={{ marginTop: pt(12), marginBottom: pt(20) }}>
-            <ContactLine info={info} color={INK_SOFT} />
+            {within(bodyWidth(32), <ContactLine info={info} color={INK_SOFT} />)}
           </View>
           <View style={{ height: pt(2), backgroundColor: second }} />
           <View style={{ marginTop: pt(3), height: pt(1), backgroundColor: theme.accent }} />
@@ -502,7 +692,7 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
               )}
             </View>
           </View>
-          <WrapText
+          {within(bodyWidth(32), <WrapText
             align="center"
             boxStyle={{ marginTop: pt(16) }}
             style={{
@@ -515,7 +705,7 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
             }}
           >
             {name}
-          </WrapText>
+          </WrapText>)}
           <View style={{ marginTop: pt(8) }}>
             <CenteredContact info={info} />
           </View>
@@ -526,11 +716,14 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
         <View>
           <View style={{ ...band(36, 24), paddingHorizontal: pt(32), flexDirection: "row", alignItems: "flex-end", gap: pt(24) }}>
             {avatar(72, mixHex(WHITE, 20, second))}
-            <WrapText boxStyle={{ flex: 1 }} style={{ fontWeight: 600, ...text(28, 1.25), color: WHITE }}>
-              {name}
-            </WrapText>
+            {within(
+              bodyWidth(32) * 0.6 - pt(24) - avatarRoom(72, 24),
+              <WrapText boxStyle={{ flex: 1 }} style={{ fontWeight: 600, ...text(28, 1.25), color: WHITE }}>
+                {name}
+              </WrapText>,
+            )}
             <View style={{ width: "40%" }}>
-              <ContactLine info={info} color={mixHex(WHITE, 85, second)} stacked />
+              {within(bodyWidth(32) * 0.4, <ContactLine info={info} color={mixHex(WHITE, 85, second)} stacked />)}
             </View>
           </View>
           <View style={{ flexDirection: "row", height: pt(5) }}>
@@ -566,7 +759,10 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
                 <Text style={{ color: KERNEL_PROMPT }}>_</Text>
               </Text>
               <View style={{ marginTop: pt(8) }}>
-                <ContactLine info={info} color={mixHex(WHITE, 72, second)} />
+                {within(
+                  bodyWidth(32) - 2 * pt(24) - avatarRoom(72, 20),
+                  <ContactLine info={info} color={mixHex(WHITE, 72, second)} />,
+                )}
               </View>
             </View>
             {avatar(72, mixHex(WHITE, 14, second))}
@@ -601,10 +797,15 @@ function VariantHeader({ data, theme }: { data: ResumeData; theme: VariantTheme 
               }}
             />
             <View style={{ flex: 1 }}>
-              <WrapText style={{ fontFamily: display, fontWeight: 700, ...text(30, 1.25), color: WHITE }}>{name}</WrapText>
-              <View style={{ marginTop: pt(8) }}>
-                <ContactLine info={info} color={mixHex(WHITE, 85, second)} />
-              </View>
+              {within(
+                bodyWidth(24) - 2 * pt(28) - avatarRoom(76, 20),
+                <>
+                  <WrapText style={{ fontFamily: display, fontWeight: 700, ...text(30, 1.25), color: WHITE }}>{name}</WrapText>
+                  <View style={{ marginTop: pt(8) }}>
+                    <ContactLine info={info} color={mixHex(WHITE, 85, second)} />
+                  </View>
+                </>,
+              )}
             </View>
             {avatar(76, mixHex(WHITE, 14, second))}
           </View>

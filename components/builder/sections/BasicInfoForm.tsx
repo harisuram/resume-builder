@@ -92,8 +92,9 @@ export function BasicInfoForm() {
       <div>
         <p className="mb-2 text-[12px] font-medium tracking-wide text-[var(--color-ink-soft)]">Links (optional)</p>
         <div className="grid gap-4 md:grid-cols-3">
-          <FieldGroup label="LinkedIn" error={linkedinError}>
+          <FieldGroup label="LinkedIn" htmlFor="linkedin" error={linkedinError}>
             <TextInput
+              id="linkedin"
               value={basicInfo.links.linkedin ?? ""}
               onChange={(e) => updateLinks({ linkedin: e.target.value })}
               onBlur={touch("linkedin")}
@@ -102,8 +103,9 @@ export function BasicInfoForm() {
               invalid={Boolean(linkedinError)}
             />
           </FieldGroup>
-          <FieldGroup label="GitHub" error={githubError}>
+          <FieldGroup label="GitHub" htmlFor="github" error={githubError}>
             <TextInput
+              id="github"
               value={basicInfo.links.github ?? ""}
               onChange={(e) => updateLinks({ github: e.target.value })}
               onBlur={touch("github")}
@@ -112,8 +114,9 @@ export function BasicInfoForm() {
               invalid={Boolean(githubError)}
             />
           </FieldGroup>
-          <FieldGroup label="Portfolio" error={portfolioError}>
+          <FieldGroup label="Portfolio" htmlFor="portfolio" error={portfolioError}>
             <TextInput
+              id="portfolio"
               value={basicInfo.links.portfolio ?? ""}
               onChange={(e) => updateLinks({ portfolio: e.target.value })}
               onBlur={touch("portfolio")}

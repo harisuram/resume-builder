@@ -226,6 +226,9 @@ export function CoverLetterShell() {
         inert={previewOpen || undefined}
       >
         <CoverLetterNavbar onReset={() => selectSection(hasBasicInfoContent(basicInfo) ? "recipient" : "details", -1)} />
+        {/* The page's one h1, for screen readers and search: the visible
+            step titles below are h2s under it. */}
+        <h1 className="sr-only">Build your cover letter</h1>
         {/* Inert until hydrated: anything typed before the saved copies load
             would be overwritten by them. */}
         <div

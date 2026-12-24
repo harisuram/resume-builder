@@ -11,7 +11,7 @@ import { useBuilderStore } from "@/lib/store";
 import type { Education } from "@/lib/types";
 import { useDetectedCountry } from "@/lib/useDetectedCountry";
 import { useTouchedFields } from "@/lib/useTouchedFields";
-import { getEducationErrors, MAX_CHIP_LENGTH, MAX_FIELD_LENGTH } from "@/lib/validation";
+import { getEducationErrors, MAX_CHIP_LENGTH, MAX_FIELD_LENGTH, futureStartWarning } from "@/lib/validation";
 import { ItemCard, useFocusNewIndex } from "./ItemCard";
 import { SectionFormHeader } from "./SectionFormHeader";
 import { SkippedNotice } from "./SkippedNotice";
@@ -87,7 +87,7 @@ export function EducationForm() {
                 </FieldGroup>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:col-span-2 md:grid-cols-2">
-                <FieldGroup label="Start date" htmlFor={`education-${i}-start`}>
+                <FieldGroup label="Start date" htmlFor={`education-${i}-start`} warning={futureStartWarning(edu.startDate ?? "")}>
                   <MonthInput
                     id={`education-${i}-start`}
                     value={edu.startDate}

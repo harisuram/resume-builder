@@ -69,12 +69,27 @@ describe("ChipInput", () => {
     expect(screen.getByText("Go")).toBeInTheDocument();
   });
 
-  it("shows an error instead of adding a duplicate chip", async () => {
+  it("says Already added for a duplicate chip and clears the box", async () => {
     render(<Controlled initial={["TypeScript"]} />);
     const input = screen.getByPlaceholderText("Add a skill, press Enter");
-    await userEvent.type(input, "TypeScript{Enter}");
-    expect(screen.getByRole("alert")).toHaveTextContent("already on the list");
+    await userEvent.type(input, "typescript{Enter}");
+    expect(screen.getByRole("status")).toHaveTextContent("Already added");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(input).toHaveValue("");
+    expect(input).not.toHaveAttribute("aria-invalid");
     expect(screen.getAllByText("TypeScript")).toHaveLength(1);
+    // The note goes once the user types on.
+    await userEvent.type(input, "G");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("also clears a duplicate committed on blur", async () => {
+    render(<Controlled initial={["Go"]} />);
+    const input = screen.getByPlaceholderText("Add a skill, press Enter");
+    await userEvent.type(input, "Go");
+    await userEvent.tab();
+    expect(input).toHaveValue("");
+    expect(screen.getByRole("status")).toHaveTextContent("Already added");
   });
 
   describe("suggestions", () => {

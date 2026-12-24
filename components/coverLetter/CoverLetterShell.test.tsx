@@ -288,3 +288,12 @@ describe("CoverLetterShell", () => {
     expect(screen.getByRole("dialog", { name: "Cover letter preview" })).toBeInTheDocument();
   });
 });
+
+describe("CoverLetterShell headings", () => {
+  it("has exactly one h1", async () => {
+    await renderWithResume();
+    const h1s = screen.getAllByRole("heading", { level: 1 });
+    expect(h1s).toHaveLength(1);
+    expect(h1s[0]).toHaveTextContent("Build your cover letter");
+  });
+});

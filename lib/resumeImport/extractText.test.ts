@@ -1,5 +1,5 @@
 import { zipSync } from "fflate";
-import { classifyResumeFile, extractResumeText, pdfItemsToText, validateResumeFile, wantsImportPrompt } from "./extractText";
+import { classifyResumeFile, extractResumeText, pdfItemsToText, repairSplitAddresses, validateResumeFile, wantsImportPrompt } from "./extractText";
 
 describe("classifyResumeFile", () => {
   it("recognizes pdf, docx, and text by name", () => {
@@ -69,7 +69,8 @@ describe("pdfItemsToText", () => {
       items.push(item(`Shipped a long-running migration that touched every service in the fleet ${i}`, 40, 746 - i * 28, 470));
     }
     const text = pdfItemsToText(items).split("\n");
-    expect(text[1]).toBe("Engineer 0 at Company 0 2010");
+    // The date sits far off at the right margin: kept apart from the role.
+    expect(text[1]).toBe("Engineer 0 at Company 0 | 2010");
     expect(text[2]).toMatch(/^Shipped a long-running migration/);
   });
 });
@@ -82,5 +83,46 @@ describe("wantsImportPrompt", () => {
     expect(wantsImportPrompt("")).toBe(false);
     expect(wantsImportPrompt("?import=0")).toBe(false);
     expect(wantsImportPrompt("?template=atlas")).toBe(false);
+  });
+});
+
+describe("pieces of one word", () => {
+  const item = (str: string, x: number, y: number, width: number, height = 9) => ({ str, transform: [height, 0, 0, height, x, y], width, height });
+
+  it("joins runs drawn touching into one word, and keeps real word gaps", () => {
+    // "jose." "test@" "example." "com" set side by side, as our PDF did.
+    const items = [
+      item("jose.", 40, 700, 20),
+      item("test@", 60, 700, 24),
+      item("example.", 84, 700, 36),
+      item("com", 120, 700, 16),
+      item("Austin,", 139, 700, 30),
+      item("TX", 172, 700, 10),
+      // Skill chips: far more than a word space apart.
+      item("Go", 40, 680, 10),
+      item("AWS", 66, 680, 18),
+    ];
+    expect(pdfItemsToText(items)).toBe("jose.test@example.com Austin, TX\nGo | AWS");
+  });
+});
+
+describe("repairSplitAddresses", () => {
+  it("rejoins an email or URL with spaces or a line break inside", () => {
+    expect(repairSplitAddresses("jose. test@ example. com")).toBe("jose.test@example.com");
+    expect(repairSplitAddresses("Email: jose. test@ example. com, Austin")).toBe("Email: jose.test@example.com, Austin");
+    expect(repairSplitAddresses("linkedin.com/ in/ jose-alvarez-\nnunez-3b41")).toBe("linkedin.com/in/jose-alvarez-nunez-3b41");
+    expect(repairSplitAddresses("https:// github.com/ jose")).toBe("https://github.com/jose");
+  });
+
+  it("leaves prose, sentence ends and lists alone", () => {
+    for (const text of [
+      "Shipped it. Then scaled it.",
+      "Built APIs in Node. Led a team of 4.",
+      "Skills: Go, Rust / C++",
+      "B.Pharm - Osmania University",
+      "Ended 2021.\n\nNext role",
+    ]) {
+      expect(repairSplitAddresses(text)).toBe(text);
+    }
   });
 });

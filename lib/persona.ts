@@ -65,7 +65,7 @@ const SECTION_META: Record<SectionKey, SectionMeta> = {
   personalDetails: {
     key: "personalDetails",
     label: "Personal details",
-    helpText: "Date of birth, gender, marital status, nationality — expected in India, the Gulf and much of Europe; usually left off in the US and UK.",
+    helpText: "Date of birth, gender, marital status, nationality, visa status, notice period — expected in India, the Gulf and much of Europe; usually left off in the US and UK.",
   },
   additional: {
     key: "additional",

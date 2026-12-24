@@ -3,9 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { ToastHost } from "@/components/ui/Toast";
 import { useBuilderStore } from "@/lib/store";
 import { useToastStore } from "@/lib/toast";
+import { decodeImage } from "@/lib/decodeImage";
 import { PhotoForm } from "./PhotoForm";
 
+// jsdom can't decode images; each test says whether the browser could.
+jest.mock("../../../lib/decodeImage", () => ({ decodeImage: jest.fn() }));
+const mockDecode = decodeImage as jest.MockedFunction<typeof decodeImage>;
+
 beforeEach(() => {
+  mockDecode.mockReset().mockResolvedValue({ width: 400, height: 400 });
   act(() => {
     useBuilderStore.getState().resetStore();
     useToastStore.getState().clear();
@@ -55,6 +61,20 @@ describe("PhotoForm", () => {
     fireEvent.change(fileInput(), { target: { files: [new File(["notes"], "notes.txt", { type: "text/plain" })] } });
     expect(await screen.findByRole("alert")).toHaveTextContent(/doesn't look like an image/);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows an image the browser can't read as an error next to the button, without opening the crop window", async () => {
+    mockDecode.mockRejectedValue(new Error("undecodable image"));
+    renderPhoto();
+    await userEvent.upload(fileInput(), makeImageFile("photo.heic", "image/heic"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't read that image. Use a JPG, PNG or WebP file.");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(useBuilderStore.getState().photo).toBeNull();
+    // The error goes once a good image is picked.
+    mockDecode.mockResolvedValue({ width: 400, height: 400 });
+    await userEvent.upload(fileInput(), makeImageFile());
+    expect(await screen.findByRole("dialog", { name: "Crop photo" })).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't read that image/)).not.toBeInTheDocument();
   });
 
   it("rejects an image over 2 MB with a toast that includes the file size", async () => {

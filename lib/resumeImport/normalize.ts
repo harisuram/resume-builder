@@ -27,7 +27,9 @@ import {
   MAX_DESCRIPTION_LENGTH,
   languageKey,
   MAX_FIELD_LENGTH,
+  MAX_NOTICE_PERIOD_LENGTH,
   MAX_SUMMARY_LENGTH,
+  MAX_VISA_STATUS_LENGTH,
   sanitizePhoneDigits,
   validateDateOfBirth,
   validateNationality,
@@ -474,6 +476,8 @@ const PERSONAL_LABELS: [RegExp, keyof PersonalDetails][] = [
   [/^(gender|sex)$/i, "gender"],
   [/^marital status$|^marital$/i, "maritalStatus"],
   [/^(nationality|citizenship)$/i, "nationality"],
+  [/^(visa(\s+status)?|work\s+(permit|visa|authori[sz]ation)|right\s+to\s+work)$/i, "visaStatus"],
+  [/^notice(\s+period)?$/i, "noticePeriod"],
 ];
 
 function personalDetailsFromLines(text: string): Record<string, string> {
@@ -502,6 +506,10 @@ export function normalizePersonalDetails(value: unknown): PersonalDetails | unde
   if (marital) details.maritalStatus = marital;
   const nationality = asString(raw.nationality ?? raw.citizenship).trim();
   if (nationality && validateNationality(nationality).valid) details.nationality = nationality;
+  const visa = clip(asString(raw.visaStatus ?? raw.visa ?? raw.workPermit).trim(), MAX_VISA_STATUS_LENGTH);
+  if (visa) details.visaStatus = visa;
+  const notice = clip(asString(raw.noticePeriod ?? raw.notice).trim(), MAX_NOTICE_PERIOD_LENGTH);
+  if (notice) details.noticePeriod = notice;
   return Object.keys(details).length ? details : undefined;
 }
 

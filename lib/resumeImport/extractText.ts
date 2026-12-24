@@ -107,7 +107,7 @@ function wordXmlToText(xml: string): string {
     .trim();
 }
 
-type PdfTextItem = { str?: string; transform?: number[]; width?: number; hasEOL?: boolean };
+type PdfTextItem = { str?: string; transform?: number[]; width?: number; height?: number; hasEOL?: boolean };
 
 async function extractPdfText(data: Uint8Array): Promise<string> {
   const pdfjs = await import("pdfjs-dist");
@@ -149,29 +149,81 @@ export function pdfItemsToText(items: PdfTextItem[]): string {
       x: item.transform?.[4] ?? 0,
       y: Math.round((item.transform?.[5] ?? 0) * 2) / 2,
       w: item.width ?? 0,
+      h: item.height || Math.abs(item.transform?.[3] ?? 0) || 10,
     }));
+  const labeled = labelColumnText(boxes);
+  if (labeled !== null) return labeled;
   const gutter = findColumnGutter(boxes);
-  if (gutter === null) return boxesToLines(boxes);
+  if (gutter === null) return repairSplitAddresses(boxesToLines(boxes));
 
   const sameLine = (a: number, b: number) => Math.abs(a - b) < 2.5;
   const crossingYs = boxes.filter((b) => b.x < gutter && b.x + b.w > gutter).map((b) => b.y);
   // The columns start at the first right-hand line no text crosses; anything
   // above that (name, contact line, a link wrapped under it) is the header.
+  // When the right column carries the name (the largest type: a rail on the
+  // right), the left column's first line marks the start instead — the
+  // rail's own name and contact are read with the rail.
+  const tallestOn = (right: boolean) =>
+    Math.max(0, ...boxes.filter((b) => (b.x + b.w / 2 >= gutter) === right).map((b) => b.h));
+  const nameOnRight = tallestOn(true) > tallestOn(false) + 2;
   const columnTop = Math.max(
-    ...boxes.filter((b) => b.x >= gutter && !crossingYs.some((y) => sameLine(y, b.y))).map((b) => b.y),
+    ...boxes
+      .filter((b) => (nameOnRight ? b.x + b.w <= gutter : b.x >= gutter) && !crossingYs.some((y) => sameLine(y, b.y)))
+      .map((b) => b.y),
   );
   const top = boxes.filter((b) => b.y > columnTop + 2.5);
   const rest = boxes.filter((b) => b.y <= columnTop + 2.5);
-  return [
-    boxesToLines(top),
-    boxesToLines(rest.filter((b) => b.x + b.w / 2 < gutter)),
-    boxesToLines(rest.filter((b) => b.x + b.w / 2 >= gutter)),
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const leftSide = rest.filter((b) => b.x + b.w / 2 < gutter);
+  const rightSide = rest.filter((b) => b.x + b.w / 2 >= gutter);
+  // The column with the name in it (the largest type) is read first: a rail
+  // on the right holds the name and contact, which belong above the rest.
+  const tallest = (side: TextBox[]) => Math.max(0, ...side.map((b) => b.h));
+  const columns = tallest(rightSide) > tallest(leftSide) + 2 ? [rightSide, leftSide] : [leftSide, rightSide];
+  return repairSplitAddresses(
+    [boxesToLines(top), ...columns.map(boxesToLines)]
+      .filter(Boolean)
+      .join("\n"),
+  );
 }
 
-type TextBox = { str: string; x: number; y: number; w: number };
+
+/** A labeled CV's page, or null when it isn't one: the left margin holds
+ * only section names (a few short lines, well apart, each level with the
+ * content beside it) and everything below the header starts to their right.
+ * findColumnGutter misses it — the names are far too little of the page's
+ * text to count as a column. */
+function labelColumnText(boxes: TextBox[]): string | null {
+  if (boxes.length < 12) return null;
+  const x0 = Math.min(...boxes.map((b) => b.x));
+  const labelBoxes = boxes.filter((b) => b.x - x0 < 2);
+  if (labelBoxes.length < 2) return null;
+  const firstLabel = Math.max(...labelBoxes.map((b) => b.y));
+  const headerTop = boxes.filter((b) => b.y > firstLabel + 14);
+  const below = boxes.filter((b) => b.y <= firstLabel + 14);
+  const content = below.filter((b) => b.x - x0 >= 2);
+  const labelRight = Math.max(...labelBoxes.map((b) => b.x + b.w));
+  if (content.some((b) => b.x < labelRight + 4)) return null;
+  const left = below.filter((b) => b.x - x0 < 2);
+  if (!isLabelGutter(left, content)) return null;
+  return labeledText(headerTop, left, content);
+}
+
+/** A labeled CV read down the page: each section name on its own line just
+ * before the content it labels. Read as a column, every name came first and
+ * the content after with no headings at all. */
+function labeledText(top: TextBox[], leftSide: TextBox[], rightSide: TextBox[]): string {
+  const content = toLineList(rightSide);
+  // Each name goes just above the highest content line beside it (a
+  // wrapped first line sits higher than the name's own baseline).
+  const labels = toLineList(leftSide).map((line) => {
+    const beside = content.filter((c) => c.y >= line.y - 3 && c.y <= line.y + 14).map((c) => c.y);
+    return { ...line, y: beside.length ? Math.max(...beside) + 0.5 : line.y + LABEL_LEAD };
+  });
+  const merged = [...labels, ...content].sort((a, b) => b.y - a.y);
+  return repairSplitAddresses([boxesToLines(top), merged.map((line) => line.text).join("\n")].filter(Boolean).join("\n"));
+}
+
+type TextBox = { str: string; x: number; y: number; w: number; h: number };
 
 /** The x of a vertical gap no text crosses, with a real share of the page's
  * text on each side — or null for a single-column page. Right-aligned dates
@@ -210,26 +262,110 @@ function findColumnGutter(boxes: TextBox[]): number | null {
   return overlap > height * 0.3 ? best.g : null;
 }
 
+/** How far above its content line a label is sorted, in pt: enough to come
+ * first when the two sit a few points apart, far less than the space between
+ * sections. */
+const LABEL_LEAD = 8;
+
+/** Whether a gutter's left side is a column of section labels rather than a
+ * sidebar: a few short lines, spaced well apart, each level (within about a line)
+ * points) with a line on the right. A sidebar's lines run on, close
+ * together, with no partner on the right. */
+function isLabelGutter(left: TextBox[], right: TextBox[]): boolean {
+  const labels = toLineList(left);
+  if (labels.length < 2 || labels.length > 24) return false;
+  if (labels.some((line) => line.text.length > 40)) return false;
+  const rightYs = toLineList(right).map((line) => line.y);
+  if (rightYs.length < labels.length * 2) return false;
+  if (!labels.every((line) => rightYs.some((y) => Math.abs(y - line.y) < 14))) return false;
+  const ys = labels.map((line) => line.y).sort((a, b) => b - a);
+  return ys.slice(1).every((y, i) => ys[i] - y > 18);
+}
+
+function toLineList(boxes: TextBox[]): { y: number; text: string }[] {
+  const text = boxesToLines(boxes);
+  if (!text) return [];
+  // boxesToLines drops the positions; group again for them (same rule).
+  const ys: number[] = [];
+  for (const box of boxes) if (!ys.some((y) => Math.abs(y - box.y) < 2.5)) ys.push(box.y);
+  ys.sort((a, b) => b - a);
+  const lines = text.split("\n");
+  return lines.length === ys.length ? lines.map((t, i) => ({ y: ys[i], text: t })) : lines.map((t) => ({ y: 0, text: t }));
+}
+
 function boxesToLines(boxes: TextBox[]): string {
-  const lines: { y: number; parts: { x: number; str: string }[] }[] = [];
+  const lines: { y: number; parts: { x: number; w: number; h: number; str: string }[] }[] = [];
   for (const box of boxes) {
     let line = lines.find((l) => Math.abs(l.y - box.y) < 2.5);
     if (!line) {
       line = { y: box.y, parts: [] };
       lines.push(line);
     }
-    line.parts.push({ x: box.x, str: box.str });
+    line.parts.push({ x: box.x, w: box.w, h: box.h, str: box.str });
   }
   lines.sort((a, b) => b.y - a.y);
   return lines
-    .map((line) =>
-      line.parts
-        .sort((a, b) => a.x - b.x)
-        .map((p) => p.str)
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim(),
-    )
+    .map((line) => {
+      const parts = line.parts.sort((a, b) => a.x - b.x);
+      let out = "";
+      parts.forEach((part, i) => {
+        const prev = parts[i - 1];
+        // Pieces drawn touching are one word: a PDF can set an email or URL
+        // as several runs side by side (ours did, to wrap long ones), and a
+        // space between them gave "jose. test@ example. com". A real word
+        // gap is a quarter of the type size or more.
+        const gap = prev ? part.x - (prev.x + prev.w) : 0;
+        const touching = prev && gap < Math.max(0.5, prev.h * 0.12);
+        // Far more than a word space (a run of skill chips, or a date set
+        // against the right margin): separate items, so keep them apart —
+        // read with one space, chips "Go" "AWS" became the skill "Go AWS".
+        const apart = prev && gap > prev.h * 1.2 && prev.w > 0;
+        out += (i === 0 || touching ? "" : apart ? " | " : " ") + part.str;
+      });
+      return out.replace(/\s+/g, " ").trim();
+    })
     .filter(Boolean)
     .join("\n");
+}
+
+const EMAIL_WHOLE = /^[\w.+'-]+@[\w-]+(\.[\w-]+)+$/i;
+const URL_WHOLE = /^(https?:\/\/|www\.|(linkedin|github|gitlab|behance|dribbble|medium)\.com\/)\S+$|^[\w-]+(\.[\w-]+)*\.[a-z]{2,}\/\S*$/i;
+/** A piece of an address split after a separator (".", "@", "/", "-", "_",
+ * "?", "&", "=", "#", ":"). */
+const ENDS_SPLIT = /[.@/\-_?&=#:]$/;
+
+/** Puts back together an email or URL that reached the text with spaces or
+ * a line break inside it ("jose. test@ example. com", or a LinkedIn URL
+ * wrapped onto a second line). Only a run of tokens that each end in an
+ * address separator is joined, and only when the result is a whole email or
+ * URL — so prose such as "Shipped it. Then" is left alone. */
+export function repairSplitAddresses(text: string): string {
+  const tokens = text.split(/(\s+)/);
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (!token || /^\s+$/.test(token) || !ENDS_SPLIT.test(token)) {
+      out.push(token);
+      continue;
+    }
+    // Grow a chain token by token while each one still ends in a separator;
+    // keep the longest chain that reads as a whole address.
+    let joined = token;
+    let best: { end: number; value: string } | null = null;
+    for (let j = i + 2; j < tokens.length && /^\s+$/.test(tokens[j - 1]); j += 2) {
+      // At most one line break inside an address, and never a blank line.
+      if ((tokens[j - 1].match(/\n/g) ?? []).length > 1) break;
+      joined += tokens[j];
+      const candidate = joined.replace(/[.,;:)]+$/, "");
+      if (EMAIL_WHOLE.test(candidate) || URL_WHOLE.test(candidate)) best = { end: j, value: joined };
+      if (!ENDS_SPLIT.test(tokens[j])) break;
+    }
+    if (best) {
+      out.push(best.value);
+      i = best.end;
+    } else {
+      out.push(token);
+    }
+  }
+  return out.join("");
 }

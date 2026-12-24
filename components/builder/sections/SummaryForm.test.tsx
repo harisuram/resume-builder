@@ -72,6 +72,58 @@ describe("SummaryForm", () => {
     );
   });
 
+  it("shows the original under an AI rewrite, and Undo puts it back exactly", async () => {
+    mockOptimize.mockResolvedValue("Backend engineer working on payment systems.");
+    act(() => {
+      useBuilderStore.getState().setSummary("I work on payment backends.  ");
+    });
+    render(<SummaryForm />);
+
+    await userEvent.click(screen.getByRole("button", { name: /Make ATS-friendly/ }));
+
+    await waitFor(() =>
+      expect(useBuilderStore.getState().sections.summary).toBe("Backend engineer working on payment systems."),
+    );
+    expect(screen.getByText(/Original:/).parentElement).toHaveTextContent("Original: I work on payment backends.");
+    await userEvent.click(screen.getByRole("button", { name: "Undo AI rewrite" }));
+    expect(useBuilderStore.getState().sections.summary).toBe("I work on payment backends.  ");
+    expect(screen.queryByRole("button", { name: "Undo AI rewrite" })).not.toBeInTheDocument();
+  });
+
+  it("drops the Undo once the summary is edited again", async () => {
+    mockOptimize.mockResolvedValue("Backend engineer working on payment systems.");
+    act(() => {
+      useBuilderStore.getState().setSummary("I work on payment backends.");
+    });
+    render(<SummaryForm />);
+    await userEvent.click(screen.getByRole("button", { name: /Make ATS-friendly/ }));
+    await screen.findByRole("button", { name: "Undo AI rewrite" });
+
+    await userEvent.type(screen.getByRole("textbox"), "!");
+
+    expect(screen.queryByRole("button", { name: "Undo AI rewrite" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Original:/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the summary when the AI rewrite adds claims that aren't in it", async () => {
+    mockOptimize.mockResolvedValue("Backend engineer who scaled payments by 300% at Stripe.");
+    act(() => {
+      useBuilderStore.getState().setSummary("I work on payment backends.");
+    });
+    render(
+      <>
+        <SummaryForm />
+        <ToastHost />
+      </>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: /Make ATS-friendly/ }));
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/“300%”, “Stripe”.*wasn't changed/));
+    expect(useBuilderStore.getState().sections.summary).toBe("I work on payment backends.");
+    expect(screen.queryByRole("button", { name: "Undo AI rewrite" })).not.toBeInTheDocument();
+  });
+
   it("hides the AI button once the free quota is hit", async () => {
     mockOptimize.mockRejectedValue(
       new AiLimitError("The free AI rewrite limit is used up. Try another writing tool, or polish this section yourself."),

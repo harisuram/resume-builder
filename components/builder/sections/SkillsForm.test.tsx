@@ -135,8 +135,10 @@ describe("SkillsForm — grouped editor", () => {
 
   it("still refuses a repeat inside the same group", async () => {
     openGrouped([{ title: "Backend", skills: ["Java"] }]);
-    await userEvent.type(screen.getByPlaceholderText("Add a skill to this group, press Enter"), "java{Enter}");
-    expect(screen.getByText("That skill is already on the list.")).toBeInTheDocument();
+    const box = screen.getByPlaceholderText("Add a skill to this group, press Enter");
+    await userEvent.type(box, "java{Enter}");
+    expect(screen.getByText("Already added")).toBeInTheDocument();
+    expect(box).toHaveValue("");
     expect(groupsInStore()[0].skills).toEqual(["Java"]);
   });
 

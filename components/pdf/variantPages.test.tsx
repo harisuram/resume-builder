@@ -87,6 +87,41 @@ describe("bespoke single-column templates in the PDF", () => {
     expect(pdfStyle(tessera.container.querySelector('[data-pdf="Page"]')!).backgroundColor).toBe(TESSERA_GROUND);
   });
 
+  it("draws each Tessera card as an unbreakable head that moves the card, and a body padded at breaks", () => {
+    // The real page breaks are checked on rendered PDFs (e2e/tessera-cards.spec.ts);
+    // this pins the structure they rely on.
+    const { container, data } = renderVariant("tessera");
+    for (const key of ["experience", "skills", "languages"] as const) {
+      const title = textEl(container, resumeSectionTitle(key, data))!;
+      // The heading sits in the card's head: one unbreakable block, with the
+      // card's top padding, as its card's first child (nothing ahead of it
+      // stays on the page when it moves).
+      const head = title.closest('[data-wrap="false"]')!;
+      const card = head.parentElement!;
+      expect(card.firstElementChild).toBe(head);
+      expect(head.querySelector('[data-pdf="View"]')).not.toBeNull();
+      // The body follows, with the two pieces react-pdf repeats in every part
+      // of a split card: the top padding on a new page and the bottom one.
+      const body = card.children[1];
+      expect(body).toBeDefined();
+      expect(body.querySelectorAll(':scope > [data-fixed="true"]')).toHaveLength(2);
+      // Its bottom padding is drawn below it, not in the flow: padding that
+      // didn't fit under the last line would start a page of its own.
+      expect(pdfStyle(body).paddingBottom).toBeUndefined();
+      // Card and head are see-through: the white is on the head's inner
+      // block and the body, so nothing is left behind when the head moves.
+      expect(pdfStyle(card).backgroundColor).toBeUndefined();
+      expect(pdfStyle(head).backgroundColor).toBeUndefined();
+    }
+  });
+
+  it("leaves room below Tessera's flow for the last card's bottom padding", () => {
+    const tessera = renderVariant("tessera");
+    const civic = renderVariant("civic");
+    const pad = (c: HTMLElement) => pdfStyle(c.querySelector('[data-pdf="Page"]')!).paddingBottom as number;
+    expect(pad(tessera.container) - pad(civic.container)).toBe(18 * 0.75);
+  });
+
   it("shows Cameo's monogram without a photo and the photo with one", () => {
     const initials = renderVariant("cameo", { photo: undefined });
     expect(texts(initials.container)).toContain("AM");

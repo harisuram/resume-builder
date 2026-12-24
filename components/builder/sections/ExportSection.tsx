@@ -11,12 +11,29 @@ import { getTheme } from "@/components/templates/shared/theme";
 import { useResumePdf } from "@/components/builder/useResumePdf";
 import { ADSENSE_SLOTS } from "@/lib/ads";
 import { persistCurrentResume } from "@/lib/persistResume";
-import { resumeDownloadBlockedReason } from "@/lib/printable";
+import { downloadIssues, type DownloadIssue } from "@/lib/printable";
+import { useFieldAttention } from "@/lib/fieldAttention";
+import { DownloadCheckDialog } from "./DownloadCheckDialog";
 import { hasAnyResumeValue, useBuilderStore, useResumeData } from "@/lib/store";
 import { showToast } from "@/lib/toast";
 
+// Latin letters that aren't a base letter plus an accent, so NFKD leaves them.
+const LETTER_SPELLINGS: Record<string, string> = {
+  ß: "ss", æ: "ae", œ: "oe", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ı: "i",
+};
+
+/** A file-name-safe form of `name`: accents become plain letters (José →
+ * jose), anything else that isn't a-z or 0-9 becomes `_`. When nothing is
+ * left (an empty name, or one in a script with no Latin spelling) it's
+ * `fallback`. */
 export function slugifyName(name: string, fallback = "resume"): string {
-  const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  const slug = name
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .replace(/[ßæœøłđðþı]/g, (ch) => LETTER_SPELLINGS[ch])
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
   return slug || fallback;
 }
 
@@ -67,6 +84,7 @@ export function ExportSection() {
   // differ between what's shown and what's saved.
   const pdf = useResumePdf(data, true);
   const [phase, setPhase] = useState<"idle" | "building" | "done">("idle");
+  const [issues, setIssues] = useState<DownloadIssue[] | null>(null);
   const resetTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(resetTimer.current), []);
 
@@ -86,9 +104,11 @@ export function ExportSection() {
 
   function handleDownloadPdf() {
     if (phase === "building") return;
-    const blocked = resumeDownloadBlockedReason(data);
-    if (blocked) {
-      showToast(blocked);
+    // Missing or invalid fields: say which, link to them, and let the user
+    // download anyway (invalid values are left off the PDF).
+    const found = downloadIssues(data);
+    if (found.length > 0) {
+      setIssues(found);
       return;
     }
     void downloadPdf();
@@ -154,6 +174,21 @@ export function ExportSection() {
             </Link>
           </p>
         </div>
+      )}
+
+      {issues && (
+        <DownloadCheckDialog
+          issues={issues}
+          onClose={() => setIssues(null)}
+          onGoTo={(issue) => {
+            setIssues(null);
+            useFieldAttention.getState().goToField(issue.step, issue.fieldId);
+          }}
+          onDownloadAnyway={() => {
+            setIssues(null);
+            void downloadPdf();
+          }}
+        />
       )}
 
       <PreviewPane printable pickerMobileOnly pdf={pdf} />

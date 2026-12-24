@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { AiActions } from "@/components/ai/AiControls";
+import { AiActions, AiRewriteUndo } from "@/components/ai/AiControls";
 import { Button } from "@/components/ui/Button";
 import { FieldGroup, TextArea } from "@/components/ui/Field";
 import { AI_MESSAGES, AiLimitError, optimizeSummary } from "@/lib/ai";
+import { groundTextRewrite, rejectedRewriteMessage } from "@/lib/aiGrounding";
 import { ensureAiSource } from "@/lib/aiSource";
 import { SUMMARY_COPY } from "@/lib/persona";
 import { useBuilderStore } from "@/lib/store";
@@ -24,14 +25,24 @@ export function SummaryForm() {
   const error = errorFor("summary", validateSummary(summary).message);
   const { available: aiAvailable, markLimited } = useAiAvailable();
   const [optimizing, setOptimizing] = useState(false);
+  /** The last AI rewrite, offered for undo until the summary changes. */
+  const [rewrite, setRewrite] = useState<{ original: string; rewritten: string } | null>(null);
+  const undo = rewrite && rewrite.rewritten === summary ? rewrite : null;
 
   async function handleOptimize() {
-    const text = summary.trim();
+    const original = summary;
+    const text = original.trim();
     if (!text) return;
     if (!(await ensureAiSource())) return;
     setOptimizing(true);
     try {
-      setSummary(await optimizeSummary(text));
+      const grounded = groundTextRewrite(text, await optimizeSummary(text));
+      if (grounded.text === null) {
+        showToast(rejectedRewriteMessage(grounded.claims));
+        return;
+      }
+      setSummary(grounded.text);
+      setRewrite({ original, rewritten: grounded.text });
     } catch (err) {
       if (err instanceof AiLimitError) markLimited();
       showToast(err instanceof Error ? err.message : AI_MESSAGES.unavailable);
@@ -57,13 +68,25 @@ export function SummaryForm() {
             id="summary"
             rows={5}
             value={summary}
-            onChange={(e) => setSummary(e.target.value)}
+            onChange={(e) => {
+              setRewrite(null);
+              setSummary(e.target.value);
+            }}
             onBlur={touch("summary")}
             placeholder={SUMMARY_COPY.placeholder}
             maxLength={MAX_SUMMARY_LENGTH}
             invalid={Boolean(error)}
           />
         </FieldGroup>
+        {undo ? (
+          <AiRewriteUndo
+            original={undo.original}
+            onUndo={() => {
+              setRewrite(null);
+              setSummary(undo.original);
+            }}
+          />
+        ) : null}
         <AiActions available={aiAvailable}>
           <Button type="button" variant="secondary" size="sm" disabled={optimizing || !summary.trim()} onClick={handleOptimize}>
             {optimizing ? "Optimizing…" : "✨ Make ATS-friendly"}

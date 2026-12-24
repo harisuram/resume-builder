@@ -5,6 +5,8 @@ import { importResumeFromFile } from "../../lib/resumeImport/fromFile";
 import type { ImportTarget } from "../../lib/resumeImport/synonyms";
 import { useBuilderStore } from "@/lib/store";
 import { useToastStore } from "@/lib/toast";
+import { useFieldAttention } from "@/lib/fieldAttention";
+import { BasicInfoForm } from "./sections/BasicInfoForm";
 
 jest.mock("../../lib/resumeImport/fromFile", () => ({
   importResumeFromFile: jest.fn(),
@@ -193,5 +195,30 @@ describe("resume import", () => {
     await userEvent.click(screen.getByRole("button", { name: "Replace and import" }));
     await waitFor(() => expect(mockImport).toHaveBeenCalled());
     await waitFor(() => expect(useBuilderStore.getState().basicInfo.name).toBe("Jamie"));
+  });
+});
+
+describe("invalid fields after import", () => {
+  beforeEach(() => useFieldAttention.getState().reset());
+
+  it("are highlighted straight away, without each field being left first", async () => {
+    mockImport.mockResolvedValue({
+      basicInfo: { name: "Jamie", email: "jamie@", phone: "", location: "", links: { linkedin: "not a link" } },
+      sections: {},
+      filled: ["basicInfo"],
+    });
+    render(
+      <ResumeImportProvider>
+        <ImportResumeButton />
+        <BasicInfoForm />
+      </ResumeImportProvider>,
+    );
+    expect(screen.queryByText("Enter a valid email address.")).not.toBeInTheDocument();
+    await userEvent.upload(fileInput(), new File(["x"], "jamie.pdf", { type: "application/pdf" }));
+    await waitFor(() => expect(useBuilderStore.getState().basicInfo.name).toBe("Jamie"));
+    expect(await screen.findByText("Enter a valid email address.")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Email/)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText(/^Location/)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("LinkedIn")).toHaveAttribute("aria-invalid", "true");
   });
 });

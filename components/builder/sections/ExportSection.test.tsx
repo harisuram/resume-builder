@@ -1,6 +1,7 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useBuilderStore } from "@/lib/store";
+import { useFieldAttention } from "@/lib/fieldAttention";
 import { useToastStore } from "@/lib/toast";
 import { ToastHost } from "@/components/ui/Toast";
 import type { ResumeData } from "@/lib/types";
@@ -116,21 +117,24 @@ describe("ExportSection", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("toasts and does not download when required basic info is missing", async () => {
+  it("warns about missing required fields before downloading, and downloads only when asked", async () => {
     act(() => {
       useBuilderStore.getState().updateBasicInfo({ name: "Jamie Rivera" });
     });
     renderExport();
     await clickDownload();
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Add your email and location in Basic info to download.",
-    );
+    const dialog = screen.getByRole("dialog", { name: "Check these before you download" });
+    expect(within(dialog).getByRole("button", { name: "Email is missing." })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Location is missing." })).toBeInTheDocument();
     expect(saved).toHaveLength(0);
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Download anyway" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(saved).toHaveLength(1));
   });
 
-  it("toasts when basic info is filled but invalid", async () => {
+  it("names an invalid field, and Cancel downloads nothing", async () => {
     act(() => {
       useBuilderStore.getState().updateBasicInfo({
         name: "Jamie Rivera",
@@ -141,7 +145,23 @@ describe("ExportSection", () => {
     renderExport();
     await clickDownload();
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Fix the email in Basic info to download.");
+    const dialog = screen.getByRole("dialog", { name: "Check these before you download" });
+    expect(within(dialog).getByRole("button", { name: /^Email: / })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(saved).toHaveLength(0);
+  });
+
+  it("sends the user to the field from the warning", async () => {
+    act(() => {
+      useBuilderStore.getState().updateBasicInfo({ name: "Jamie Rivera", location: "Austin, TX" });
+    });
+    renderExport();
+    await clickDownload();
+    await userEvent.click(screen.getByRole("button", { name: "Email is missing." }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(useFieldAttention.getState().target).toMatchObject({ step: "basicInfo", fieldId: "email" });
+    expect(useFieldAttention.getState().revealed).toBe(true);
     expect(saved).toHaveLength(0);
   });
 
@@ -295,6 +315,24 @@ describe("ExportSection", () => {
     expect(slugifyName("  Ada  Lovelace! ")).toBe("ada_lovelace");
     expect(slugifyName("!!!")).toBe("resume");
     expect(slugifyName("", "cover_letter")).toBe("cover_letter");
+  });
+
+  it("turns accented letters into plain ones instead of dropping them", () => {
+    expect(slugifyName("José")).toBe("jose");
+    expect(slugifyName("José Álvarez-Núñez")).toBe("jose_alvarez_nunez");
+    expect(slugifyName("Zoë Ångström")).toBe("zoe_angstrom");
+    expect(slugifyName("François Çelik")).toBe("francois_celik");
+    expect(slugifyName("Jürgen Weiß")).toBe("jurgen_weiss");
+    expect(slugifyName("Søren Łukasz")).toBe("soren_lukasz");
+    // Composed and decomposed é give the same name.
+    expect(slugifyName("Jose\u0301")).toBe("jose");
+    expect(pdfFileName("José", "atlas")).toBe("jose_atlas.pdf");
+  });
+
+  it("uses resume when no letters or digits are left", () => {
+    expect(slugifyName("王小明")).toBe("resume");
+    expect(slugifyName("  ·  ")).toBe("resume");
+    expect(pdfFileName("王小明", "atlas")).toBe("resume_atlas.pdf");
   });
 
   it("adds the template's name to the file name, once", () => {

@@ -169,6 +169,20 @@ export function isDateBefore(end: string, start: string): boolean {
   return Boolean(a[2] && b[2]) && Number(a[2]) < Number(b[2]);
 }
 
+/** A warning, not an error, for a start date after the current month: it's
+ * usually a typo for last year, but an offer accepted or a course starting
+ * soon is real, so it never blocks. Year-only dates count from January. */
+export function futureStartWarning(startDate: string, today: Date = new Date()): string | undefined {
+  const m = DATE_PARTS.exec(startDate.trim());
+  if (!m) return undefined;
+  const year = Number(m[1]);
+  const month = m[2] ? Number(m[2]) : 1;
+  const nowYear = today.getFullYear();
+  const nowMonth = today.getMonth() + 1;
+  if (year < nowYear || (year === nowYear && month <= nowMonth)) return undefined;
+  return "This start date is in the future. Check the year, or keep it if you start then.";
+}
+
 export function validateEndDate(startDate: string, endDate: string): FieldValidation {
   if (!endDate) return ok;
   if (startDate && isDateBefore(endDate, startDate)) {
@@ -378,6 +392,8 @@ export interface PersonalDetailsErrors {
   gender?: string;
   maritalStatus?: string;
   nationality?: string;
+  visaStatus?: string;
+  noticePeriod?: string;
 }
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -426,6 +442,17 @@ export function validateNationality(value: string): FieldValidation {
   return ok;
 }
 
+export const MAX_VISA_STATUS_LENGTH = 80;
+export const MAX_NOTICE_PERIOD_LENGTH = 40;
+
+/** Visa status and notice period are free text ("Employment visa,
+ * transferable", "30 days"); only their length is checked. */
+function validateFreeDetail(value: string, max: number): FieldValidation {
+  const trimmed = value.trim();
+  if (!trimmed) return ok;
+  return tooLong(trimmed, max) ?? ok;
+}
+
 export function getPersonalDetailsErrors(details: PersonalDetails): PersonalDetailsErrors {
   return {
     dateOfBirth: validateDateOfBirth(detail(details.dateOfBirth)).message,
@@ -436,12 +463,21 @@ export function getPersonalDetailsErrors(details: PersonalDetails): PersonalDeta
       "Choose a marital status from the list, or leave it off.",
     ).message,
     nationality: validateNationality(detail(details.nationality)).message,
+    visaStatus: validateFreeDetail(detail(details.visaStatus), MAX_VISA_STATUS_LENGTH).message,
+    noticePeriod: validateFreeDetail(detail(details.noticePeriod), MAX_NOTICE_PERIOD_LENGTH).message,
   };
 }
 
 export function hasPersonalDetails(details: PersonalDetails | undefined): boolean {
   if (!details || typeof details !== "object") return false;
-  return [details.dateOfBirth, details.gender, details.maritalStatus, details.nationality].some((value) => detail(value).trim());
+  return [
+    details.dateOfBirth,
+    details.gender,
+    details.maritalStatus,
+    details.nationality,
+    details.visaStatus,
+    details.noticePeriod,
+  ].some((value) => detail(value).trim());
 }
 
 /** At least one detail filled in, and none of them malformed. */

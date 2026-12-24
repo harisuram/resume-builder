@@ -1,6 +1,6 @@
 import { Document, Image, Link, Page, Text, View } from "@react-pdf/renderer";
 import type { Style } from "@react-pdf/types";
-import type { ReactNode } from "react";
+import { useContext, type ReactElement, type ReactNode } from "react";
 import { bulletKind, hasAvatar, visiblePhoto } from "@/components/templates/shared/atoms";
 import { SECTION_ICON_NAMES, markerIconName, type IconName } from "@/components/templates/shared/iconShapes";
 import {
@@ -26,7 +26,7 @@ import { CoverLetterBody } from "./CoverLetterBody";
 import { PDF_DISPLAY, PDF_SANS, PDF_SERIF } from "./fonts";
 import { VariantPages } from "./variantPages";
 import { PdfBullet, PdfIcon } from "./PdfIcon";
-import { WrapText } from "./WrapText";
+import { WrapText, WrapWidth } from "./WrapText";
 import { INLINE_LIST_SEPARATOR, withPdfText } from "./pdfText";
 
 /** The HTML templates are designed in CSS px on a 794px-wide A4 sheet
@@ -153,6 +153,7 @@ function SingleColumnPages({ data, theme, letter }: { data: ResumeData; theme: T
         }}
       >
         <View style={{ flex: 1 }}>
+          <WrapWidth.Provider value={PAGE_WIDTH_PT - 2 * pt(32) - (hasAvatar(data, theme) ? pt(84) + pt(24) : 0)}>
           <WrapText
             style={{
               fontFamily: theme.fontDisplay === "serif" ? PDF_SERIF : PDF_SANS,
@@ -167,6 +168,7 @@ function SingleColumnPages({ data, theme, letter }: { data: ResumeData; theme: T
           <View style={{ marginTop: pt(8) }}>
             <ContactLine info={data.basicInfo} color={band ? mixHex(WHITE, 85, band) : INK_SOFT} />
           </View>
+          </WrapWidth.Provider>
         </View>
         {hasAvatar(data, theme) && (
           <Avatar
@@ -272,10 +274,12 @@ function SidebarPages({ data, theme, letter }: { data: ResumeData; theme: Templa
           }}
         >
           <View style={{ flex: 1 }}>
-            <WrapText style={{ ...nameFont, ...text(24), color: WHITE }}>{data.basicInfo.name || "Your Name"}</WrapText>
-            <View style={{ marginTop: pt(6) }}>
-              <ContactLine info={data.basicInfo} color={mixHex(WHITE, 85, band)} />
-            </View>
+            <WrapWidth.Provider value={PAGE_WIDTH_PT - 2 * pt(PAGE_PAD_X_PX * 2) - (hasAvatar(data, theme) ? pt(76) + pt(24) : 0)}>
+              <WrapText style={{ ...nameFont, ...text(24), color: WHITE }}>{data.basicInfo.name || "Your Name"}</WrapText>
+              <View style={{ marginTop: pt(6) }}>
+                <ContactLine info={data.basicInfo} color={mixHex(WHITE, 85, band)} />
+              </View>
+            </WrapWidth.Provider>
           </View>
           {hasAvatar(data, theme) && (
             <Avatar name={data.basicInfo.name || "?"} photo={visiblePhoto(data)} fill={mixHex(WHITE, 20, band)} size={pt(76)} />
@@ -291,6 +295,7 @@ function SidebarPages({ data, theme, letter }: { data: ResumeData; theme: Templa
         }}
       >
         <View style={{ width: railWidth, ...colPad, gap: pt(20), color: railInk.strong }}>
+          <WrapWidth.Provider value={railWidth - 2 * pt(PAGE_PAD_X_PX)}>
           {!band && (
             <View style={{ alignItems: "flex-start", gap: pt(12) }}>
               {hasAvatar(data, theme) && (
@@ -313,6 +318,7 @@ function SidebarPages({ data, theme, letter }: { data: ResumeData; theme: Templa
               <ContactLine info={data.basicInfo} color={solid ? mixHex(WHITE, 85, railFill) : INK_SOFT} stacked />
             </View>
           )}
+          </WrapWidth.Provider>
           {/* A letter keeps the rail's name and contact, not its sections. */}
           {!letter && railSections.map((key) => (
             <View key={key}>
@@ -376,12 +382,14 @@ function TwoColumnPages({ data, theme, letter }: { data: ResumeData; theme: Temp
         }}
       >
         <View style={{ flex: 1 }}>
-          <WrapText style={{ ...text(25), fontWeight: 600, letterSpacing: -pt(25) * 0.025, color: headerColor(theme) }}>
-            {data.basicInfo.name || "Your Name"}
-          </WrapText>
-          <View style={{ marginTop: pt(6) }}>
-            <ContactLine info={data.basicInfo} color={INK_SOFT} />
-          </View>
+          <WrapWidth.Provider value={PAGE_WIDTH_PT - 2 * pt(32) - (hasAvatar(data, theme) ? pt(76) + pt(20) : 0)}>
+            <WrapText style={{ ...text(25), fontWeight: 600, letterSpacing: -pt(25) * 0.025, color: headerColor(theme) }}>
+              {data.basicInfo.name || "Your Name"}
+            </WrapText>
+            <View style={{ marginTop: pt(6) }}>
+              <ContactLine info={data.basicInfo} color={INK_SOFT} />
+            </View>
+          </WrapWidth.Provider>
         </View>
         {hasAvatar(data, theme) && (
           <Avatar name={data.basicInfo.name || "?"} photo={visiblePhoto(data)} fill={theme.accent} size={pt(76)} />
@@ -431,7 +439,17 @@ function LabeledPages({ data, theme, letter }: { data: ResumeData; theme: Templa
     info.location || info.email || info.phone || info.links.linkedin || info.links.github || info.links.portfolio,
   );
   const rows: { key: string; title: string; body: ReactNode }[] = [];
-  if (hasContact) rows.push({ key: "contact", title: "Personal Information", body: <ContactGrid info={info} /> });
+  if (hasContact) {
+    rows.push({
+      key: "contact",
+      title: "Personal Information",
+      body: (
+        <WrapWidth.Provider value={PAGE_WIDTH_PT - 2 * pt(32) - (pt(LABEL_COLUMN_PX) + pt(24))}>
+          <ContactGrid info={info} />
+        </WrapWidth.Provider>
+      ),
+    });
+  }
   if (!letter && hasSummary(data)) {
     rows.push({
       key: "summary",
@@ -464,9 +482,11 @@ function LabeledPages({ data, theme, letter }: { data: ResumeData; theme: Templa
         {hasAvatar(data, theme) && (
           <Avatar name={info.name || "?"} photo={visiblePhoto(data)} fill={theme.accent} size={pt(72)} />
         )}
-        <WrapText align="center" style={{ ...text(26), fontWeight: 600, letterSpacing: -pt(26) * 0.025, color: headerColor(theme) }}>
-          {info.name || "Your Name"}
-        </WrapText>
+        <WrapWidth.Provider value={PAGE_WIDTH_PT - 2 * pt(32)}>
+          <WrapText align="center" style={{ ...text(26), fontWeight: 600, letterSpacing: -pt(26) * 0.025, color: headerColor(theme) }}>
+            {info.name || "Your Name"}
+          </WrapText>
+        </WrapWidth.Provider>
       </View>
 
       <View style={{ marginTop: pt(24), gap: pt(theme.density === "compact" ? 16 : 20) }}>
@@ -530,8 +550,12 @@ function labelKeep(key: string): number {
 /** The labeled CV's Personal Information row: contact items in two columns. */
 function ContactGrid({ info }: { info: BasicInfo }) {
   const items = contactItems(info);
+  const width = useContext(WrapWidth);
   if (items.length === 0) return null;
+  // Each item: half the row, less its right padding, icon and gap.
+  const itemText = width === undefined ? undefined : width / 2 - pt(12) - pt(14) - pt(6);
   return (
+    <WrapWidth.Provider value={itemText}>
     <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: pt(6) }}>
       {items.map((item, i) => (
         <View key={i} style={{ width: "50%", paddingRight: pt(12), flexDirection: "row", alignItems: "flex-start", gap: pt(6) }}>
@@ -544,6 +568,7 @@ function ContactGrid({ info }: { info: BasicInfo }) {
         </View>
       ))}
     </View>
+    </WrapWidth.Provider>
   );
 }
 
@@ -576,8 +601,12 @@ export function contactItems(info: BasicInfo): { icon: IconName; text: string }[
 
 export function ContactLine({ info, color, stacked = false }: { info: BasicInfo; color: string; stacked?: boolean }) {
   const items = contactItems(info);
+  const width = useContext(WrapWidth);
   if (items.length === 0) return null;
+  // An item can take the whole line, less its icon and the gap after it.
+  const itemText = width === undefined ? undefined : width - pt(12) - pt(4);
   return (
+    <WrapWidth.Provider value={itemText}>
     <View
       style={
         stacked
@@ -596,6 +625,7 @@ export function ContactLine({ info, color, stacked = false }: { info: BasicInfo;
         </View>
       ))}
     </View>
+    </WrapWidth.Provider>
   );
 }
 
@@ -658,9 +688,9 @@ export function SectionHeading(props: SectionHeadingProps) {
 }
 
 /** What a heading keeps under it when its section names nothing more. */
-const HEADING_KEEP_PT = pt(40);
+export const HEADING_KEEP_PT = pt(40);
 
-function SectionHeadingMark({ theme, section, title, ink, keepPt }: SectionHeadingProps) {
+export function SectionHeadingMark({ theme, section, title, ink, keepPt }: SectionHeadingProps) {
   const { accent, headingStyle, italicHeadings } = theme;
   const color = ink.light ? WHITE : accent;
   const titleStyle: Style = {
@@ -1170,6 +1200,7 @@ export function PdfSection({
   preferInline = false,
   hideHeading = false,
   fineBreaks = false,
+  card,
 }: {
   section: SectionKey;
   data: ResumeData;
@@ -1182,12 +1213,42 @@ export function PdfSection({
   /** Every bullet may split between lines (see Bullets' splitLong): the
    * two-column family's wide column, which wraps bullets onto many lines. */
   fineBreaks?: boolean;
+  /** Draws the section as a card (Tessera): given the section's head — its
+   * heading, plus the first entry where entries are unbreakable blocks — the
+   * room the head keeps below it for the first lines of what follows, and
+   * the rest of the section. */
+  card?: (parts: CardParts) => ReactElement;
 }) {
   const title = resumeSectionTitle(section, data);
   // Page breaks may fall inside a long bullet or project description (see
   // Bullets' splitLong), and headings, role and project titles are kept with
   // the first lines under them — in every layout.
   const heading = hideHeading ? null : <SectionHeading theme={theme} section={section} title={title} ink={ink} />;
+  // A card's head holds the heading on its own: the card keeps room for
+  // what follows, and moves whole (background and padding with it) when the
+  // head and that room don't fit.
+  const mark = hideHeading ? null : <SectionHeadingMark theme={theme} section={section} title={title} ink={ink} />;
+  const titled = (content: ReactNode) =>
+    card ? card({ head: mark, keepPt: headingKeep(section) ?? HEADING_KEEP_PT, body: content }) : (
+      <>
+        {heading}
+        {content}
+      </>
+    );
+  const firstEntry = (gap: number, entries: ReactNode[]) => {
+    if (!card) return withFirstEntry(heading, gap, entries);
+    const [first, ...rest] = entries;
+    return card({
+      head: (
+        <>
+          {mark}
+          {first}
+        </>
+      ),
+      keepPt: 0,
+      body: rest.length > 0 ? <View style={{ marginTop: gap, gap }}>{rest}</View> : null,
+    });
+  };
   const compact = preferInline || theme.density === "compact";
   const s = data.sections;
   const split = fineBreaks ? true : "long";
@@ -1196,15 +1257,13 @@ export function PdfSection({
     case "summary":
       return null;
     case "keyAchievements":
-      return (
+      return titled(
         <>
-          {heading}
           <Bullets items={s.keyAchievements!} theme={theme} ink={ink} first splitLong={split} />
-        </>
+        </>,
       );
     case "education":
-      return withFirstEntry(
-        heading,
+      return firstEntry(
         itemGap(theme),
         s.education!.map((edu, i) => (
               <View key={i} wrap={false}>
@@ -1226,9 +1285,8 @@ export function PdfSection({
     case "experience":
     case "internships":
     case "partTime":
-      return (
+      return titled(
         <>
-          {heading}
           <View style={{ gap: itemGap(theme) }}>
             {s[section]!.map((exp, i) => (
               // Fragmentable, like the HTML: a long role splits across pages
@@ -1250,12 +1308,11 @@ export function PdfSection({
               </View>
             ))}
           </View>
-        </>
+        </>,
       );
     case "projects":
-      return (
+      return titled(
         <>
-          {heading}
           <View style={{ gap: itemGap(theme) }}>
             {s.projects!.map((project, i) => (
               <View key={i}>
@@ -1282,32 +1339,29 @@ export function PdfSection({
               </View>
             ))}
           </View>
-        </>
+        </>,
       );
     case "skills": {
       const groups = renderableSkillGroups(data);
-      return (
+      return titled(
         <>
-          {heading}
           {groups ? (
             <SkillGroupLines groups={groups} ink={ink} />
           ) : (
             <ChipOrInline items={s.skills!} accent={theme.accent} inline={compact || ink.light} ink={ink} />
           )}
-        </>
+        </>,
       );
     }
     case "hobbies":
     case "softSkills":
-      return (
+      return titled(
         <>
-          {heading}
           <ChipOrInline items={s[section]!} accent={theme.accent} inline={compact || ink.light} ink={ink} />
-        </>
+        </>,
       );
     case "certifications":
-      return withFirstEntry(
-        heading,
+      return firstEntry(
         pt(6),
         s.certifications!.map((cert, i) => (
               <View key={i} wrap={false} style={{ flexDirection: "row", alignItems: "flex-start", gap: pt(6) }}>
@@ -1322,8 +1376,7 @@ export function PdfSection({
             )),
       );
     case "patents":
-      return withFirstEntry(
-        heading,
+      return firstEntry(
         pt(6),
         s.patents!.map((patent, i) => (
               <View key={i} wrap={false}>
@@ -1343,9 +1396,8 @@ export function PdfSection({
             )),
       );
     case "languages":
-      return (
+      return titled(
         <>
-          {heading}
           <View style={{ gap: pt(2) }}>
             {s.languages!.map((lang, i) => (
               <Text key={i} wrap={false} style={{ ...text(12), color: ink.strong }}>
@@ -1354,10 +1406,10 @@ export function PdfSection({
               </Text>
             ))}
           </View>
-        </>
+        </>,
       );
     case "personalDetails":
-      return withFirstEntry(heading, 0, [
+      return firstEntry(0, [
           <View key="details" wrap={false} style={{ gap: pt(2) }}>
             {personalDetailRows(s.personalDetails).map((row) => (
               <Text key={row.label} style={{ ...text(12), color: ink.strong }}>
@@ -1368,8 +1420,7 @@ export function PdfSection({
           </View>,
       ]);
     case "additional":
-      return withFirstEntry(
-        heading,
+      return firstEntry(
         itemGap(theme),
         s.additional!.items.map((item, i) => (
               <View key={i} wrap={false}>
@@ -1388,6 +1439,13 @@ export function PdfSection({
             )),
       );
   }
+}
+
+/** A card section's parts (see PdfSection's `card`). */
+export interface CardParts {
+  head: ReactNode;
+  keepPt: number;
+  body: ReactNode;
 }
 
 /** A section whose entries are each one unbreakable block: the heading and

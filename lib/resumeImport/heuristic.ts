@@ -21,7 +21,9 @@ const LINKEDIN_RE = /(?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[A-Za-z0-9_-]+
 const GITHUB_RE = /(?:https?:\/\/)?(?:www\.)?github\.com\/[A-Za-z0-9_-]+\/?/i;
 const URL_RE = /(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s|]*)?/i;
 const SCHOOL_RE = /\b(?:university|college|institute|school|academy|polytechnic|conservatoire|iit|nit)\b/i;
-const LOCATION_RE = /\b([A-Z][A-Za-z.]+(?:,?\s+[A-Z][A-Za-z.]+){0,2},\s*(?:[A-Z]{2}|[A-Z][A-Za-z]+))\b/;
+// Within one line only ([ \t], not \s): across a line break it read the
+// end of the name line into the location ("Rivera\nAustin, TX").
+const LOCATION_RE = /\b([A-Z][A-Za-z.]+(?:,?[ \t]+[A-Z][A-Za-z.]+){0,2},[ \t]*(?:[A-Z]{2}|[A-Z][A-Za-z]+))\b/;
 
 function linesOf(text: string): string[] {
   return text
@@ -201,26 +203,41 @@ function extractContact(rawHeader: string): ImportedResume["basicInfo"] {
   // "jane.doe". Then the first remaining URL that isn't LinkedIn/GitHub.
   const withoutEmails = header.replace(new RegExp(EMAIL_RE.source, "gi"), " ");
   let portfolio: string | undefined;
-  for (const match of withoutEmails.matchAll(new RegExp(URL_RE.source, "gi"))) {
+  // LINK_RE, not URL_RE: a portfolio needs a real domain ending, so a
+  // degree such as "B.Pharm" or "M.Tech" next to the name isn't a website.
+  for (const match of withoutEmails.matchAll(new RegExp(LINK_RE.source, "gi"))) {
     if (LINKEDIN_RE.test(match[0]) || GITHUB_RE.test(match[0])) continue;
+    if (NOT_LINKS.test(match[0])) continue;
     portfolio = match[0].replace(/[.,;]+$/, "");
     break;
   }
 
   const phoneMatch = findPhone(header);
-  const locationMatch = header.match(LOCATION_RE);
 
   const headerLines = linesOf(header).filter(Boolean);
   let name = "";
-  for (const line of headerLines.slice(0, 4)) {
+  for (const [i, whole] of headerLines.slice(0, 6).entries()) {
+    // "Jamie Rivera | github.com/jamie": the name is the piece before the link.
+    const first = whole.split("|")[0].trim();
+    const line = /\|/.test(whole) && !EMAIL_RE.test(first) && !/linkedin|github/i.test(first) ? first : whole;
     if (EMAIL_RE.test(line) || line.includes("linkedin") || line.includes("github")) continue;
+    // A terminal prompt drawn above the name ("$ whoami").
+    if (/^[$>#%]\s/.test(line)) continue;
+    // A place set above the name (a contact column beside it, read first).
+    if (LOCATION_RE.test(line) && LOCATION_RE.exec(line)?.[1] === line.split("|")[0].trim()) continue;
+    // A monogram drawn in place of a photo ("JÁ") above the name.
+    if (/^\p{Lu}{1,3}$/u.test(line) && headerLines[i + 1]) continue;
     if (findPhone(line)) continue;
     if (resolveSectionHeading(line)) continue;
     if (line.length < 2 || line.length > 80) continue;
     if (/https?:\/\//i.test(line)) continue;
-    name = clip(line.split("|")[0] ?? line, 200);
+    // A typing cursor drawn after the name ("Jamie Rivera_").
+    name = clip((line.split("|")[0] ?? line).trim().replace(/_+$/, ""), 200);
     break;
   }
+  // Location from a line (or a "|" piece of one) that isn't the name.
+  const pieces = headerLines.flatMap((line) => line.split(/\s*[|•·]\s*/)).filter((piece) => piece.trim() && piece.trim() !== name);
+  const locationMatch = pieces.map((piece) => piece.match(LOCATION_RE)).find(Boolean) ?? null;
 
   return {
     name,
@@ -228,7 +245,7 @@ function extractContact(rawHeader: string): ImportedResume["basicInfo"] {
     ...splitPhone(phoneMatch ?? ""),
     location: locationMatch
       ? locationMatch[1]
-      : fallbackLocation(headerLines.flatMap((line) => line.split(/\s*[|•·]\s*/)), name),
+      : fallbackLocation(pieces, name),
     links: {
       linkedin: linkedinMatch?.[0],
       github: githubMatch?.[0],
@@ -443,7 +460,8 @@ function parseExperienceBlock(block: string): Experience | null {
     if (parts[2] && !/\d/.test(parts[2]) && parts[2].length <= 60) location = parts[2];
   } else if (parts.length === 1) {
     const at = /^(.*?)\s+(?:at|@)\s+(.*)$/i.exec(parts[0]);
-    const dash = /^(.*?)\s+[–—]\s+(.*)$/.exec(parts[0]);
+    // A spaced hyphen counts too ("Role - Company, City"); "Front-end" doesn't.
+    const dash = /^(.*?)\s+[-–—]\s+(.*)$/.exec(parts[0]);
     const comma = parts[0].split(/\s*,\s*/).map((p) => p.trim()).filter(Boolean);
     if (at) {
       role = at[1];
@@ -459,6 +477,17 @@ function parseExperienceBlock(block: string): Experience | null {
       company = headers[1].replace(DATE_RANGE_STRIP, "").trim();
     } else {
       role = parts[0];
+    }
+  }
+  // "Role - Company, City": the company is what's before the first comma,
+  // the place after it.
+  if (!location && company.includes(",")) {
+    const [first, ...place] = company.split(/\s*,\s*/);
+    const where = place.join(", ").trim();
+    const corporate = /^(inc|llc|ltd|limited|pvt|private|plc|llp|gmbh|corp|corporation|co|s\.?a|ag|bv|pty)\b\.?/i.test(where);
+    if (first && where && !corporate && !/\d/.test(where) && where.length <= 60 && /^\p{Lu}/u.test(where)) {
+      company = first;
+      location = where;
     }
   }
   role = clip(role.replace(/[,;–—-]+$/, "").trim(), 200);
@@ -541,6 +570,11 @@ function parseEducationBlock(block: string): Education | null {
     }
   }
   const coursework = lines.filter(isBullet).flatMap((l) => splitChips(stripBullet(l), MAX_CHIP_LENGTH));
+  // A one-letter or grade-like part ("C", "A+", "B-") is a grade or a stray
+  // piece of a list, never a field of study.
+  if (fieldOfStudy && (fieldOfStudy.replace(/[^\p{L}]/gu, "").length < 2 || /^[A-F][+-]?$/i.test(fieldOfStudy.trim()))) {
+    fieldOfStudy = undefined;
+  }
   institution = clip(institution, 200);
   degree = clip(degree, 200);
   if (!institution && !degree) return null;
@@ -647,6 +681,32 @@ function parseAdditionalBlock(heading: string, body: string): AdditionalItem[] {
 export function parseResumeText(text: string): ImportedResume {
   const { header, blocks } = splitIntoSections(withoutPageNumbers(plainText(text)));
   const basicInfo = extractContact(header);
+  // A labeled CV keeps email, phone and links under its "Personal
+  // Information" (or "Contact") label rather than under the name: take what
+  // the header lacks from there.
+  for (const block of blocks) {
+    if (resolveSectionHeading(block.heading) !== "personalDetails") continue;
+    const found = extractContact(`-\n${block.body}`);
+    basicInfo.email ||= found.email;
+    if (!basicInfo.phone && found.phone) Object.assign(basicInfo, { phone: found.phone, phoneCountryCode: found.phoneCountryCode });
+    basicInfo.location ||= found.location;
+    basicInfo.links = {
+      linkedin: basicInfo.links.linkedin ?? found.links.linkedin,
+      github: basicInfo.links.github ?? found.links.github,
+      portfolio: basicInfo.links.portfolio ?? found.links.portfolio,
+    };
+  }
+  // An email, LinkedIn or GitHub address can't be mistaken for anything
+  // else: when the header has none, take the first anywhere. (A wrapped
+  // contact line can land below a column's first heading in a two-column
+  // PDF.)
+  const whole = joinWrappedLinks(text);
+  basicInfo.email ||= whole.match(EMAIL_RE)?.[0] ?? "";
+  basicInfo.links = {
+    ...basicInfo.links,
+    linkedin: basicInfo.links.linkedin ?? whole.match(LINKEDIN_RE)?.[0],
+    github: basicInfo.links.github ?? whole.match(GITHUB_RE)?.[0],
+  };
   const imported: ImportedResume = { basicInfo, sections: {}, filled: [] };
   const skillGroups: SkillGroup[] = [];
 

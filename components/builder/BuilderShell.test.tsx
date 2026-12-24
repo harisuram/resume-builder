@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { saveResumeData } from "@/lib/storage";
 import { dismissBuilderTour } from "@/lib/builderTour";
 import { useBuilderStore } from "@/lib/store";
+import { useFieldAttention } from "@/lib/fieldAttention";
 import { useToastStore } from "@/lib/toast";
 import { makeFullResumeData } from "@/test-utils/fixtures";
 import { BuilderShell } from "./BuilderShell";
@@ -14,6 +15,7 @@ jest.mock("../pdf/renderResumePdf", () => ({
 }));
 
 beforeEach(() => {
+  useFieldAttention.getState().reset();
   localStorage.clear();
   dismissBuilderTour();
   useBuilderStore.getState().resetStore();
@@ -510,7 +512,7 @@ describe("BuilderShell", () => {
     spy.mockRestore();
   });
 
-  it("toasts on download when required basic info is missing", async () => {
+  it("warns on download when required basic info is missing, and a link opens the field", async () => {
     (window.print as jest.Mock).mockClear();
     render(<BuilderShell />);
     await screen.findByRole("heading", { name: "Basic info" });
@@ -518,10 +520,18 @@ describe("BuilderShell", () => {
     await userEvent.click(nav().getByText("Download"));
     await userEvent.click(screen.getByRole("button", { name: "Download PDF" }));
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Add your name, email, and location in Basic info to download.",
-    );
+    const dialog = screen.getByRole("dialog", { name: "Check these before you download" });
+    for (const text of ["Full name is missing.", "Email is missing.", "Location is missing."]) {
+      expect(within(dialog).getByRole("button", { name: text })).toBeInTheDocument();
+    }
+    expect(within(dialog).getByRole("button", { name: "Download anyway" })).toBeInTheDocument();
     expect(window.print).not.toHaveBeenCalled();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Email is missing." }));
+    expect(await screen.findByRole("heading", { name: "Basic info" })).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/^Email/)));
+    // The field shows its error straight away, without being left first.
+    expect(screen.getByText("Enter your email address.")).toBeInTheDocument();
   });
 
   it("saves a copy on download without asking, even if Next was skipped", async () => {
@@ -543,5 +553,54 @@ describe("BuilderShell", () => {
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     expect(window.print).not.toHaveBeenCalled();
     click.mockRestore();
+  });
+});
+
+describe("BuilderShell autosave", () => {
+  const saved = () => JSON.parse(localStorage.getItem("resumeData") ?? "null");
+
+  it("saves the draft while typing, without Save & Next", async () => {
+    render(<BuilderShell />);
+    await userEvent.type(await screen.findByLabelText("Full name"), "Jamie Rivera");
+    await waitFor(() => expect(saved()?.basicInfo.name).toBe("Jamie Rivera"), { timeout: 3000 });
+  });
+
+  it("saves unfinished input at once when switching sections", async () => {
+    render(<BuilderShell />);
+    await userEvent.type(await screen.findByLabelText("Email"), "jamie@");
+    await userEvent.click(nav().getByText("Skills"));
+    expect(saved()?.basicInfo.email).toBe("jamie@");
+  });
+
+  it("saves when the page is left", async () => {
+    render(<BuilderShell />);
+    await userEvent.type(await screen.findByLabelText("Full name"), "Left");
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(saved()?.basicInfo.name).toBe("Left");
+  });
+
+  it("doesn't overwrite the saved draft with the empty form it starts from", async () => {
+    saveResumeData(makeFullResumeData());
+    render(<BuilderShell />);
+    await screen.findByRole("heading", { name: "Basic info" });
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(saved().basicInfo.name).toBe("Alexandra Montgomery-Whitfield");
+  });
+});
+
+describe("BuilderShell headings", () => {
+  it("has exactly one h1, above the step's h2", async () => {
+    render(<BuilderShell />);
+    await screen.findByRole("heading", { name: "Basic info" });
+    const h1s = screen.getAllByRole("heading", { level: 1 });
+    expect(h1s).toHaveLength(1);
+    expect(h1s[0]).toHaveTextContent("Build your resume");
+    expect(screen.getByRole("heading", { name: "Basic info" }).tagName).toBe("H2");
+    await userEvent.click(nav().getByText("Download"));
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 });

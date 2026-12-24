@@ -120,6 +120,11 @@ export interface PersonalDetails {
   /** One of MARITAL_STATUS_OPTIONS. */
   maritalStatus?: string;
   nationality?: string;
+  /** Free text: "Employment visa, transferable", "UK citizen". Added later:
+   * drafts saved before it simply don't have it. */
+  visaStatus?: string;
+  /** Free text: "30 days", "Immediate". Added with visaStatus. */
+  noticePeriod?: string;
 }
 
 /** One titled bundle of skills ("Frontend: React, TypeScript"). Used only

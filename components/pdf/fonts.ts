@@ -60,3 +60,23 @@ export function registerPdfFonts(baseUrl: string): void {
   Font.registerHyphenationCallback((word) => [word]);
   registeredBase = base;
 }
+
+/** Loads the faces of `families` ahead of layout. react-pdf loads a face
+ * only when layout first needs it, but WrapText measures words while the
+ * document is still being built, to keep an email or URL that fits its
+ * column as one run of text — it can only do that with the face loaded.
+ * A face that fails to load is left to react-pdf, as before: words are then
+ * measured by length instead, and the render never waits on or fails for it. */
+export async function preloadPdfFonts(families: readonly string[] = [PDF_SANS, PDF_SERIF]): Promise<void> {
+  const load = (Font as { load?: typeof Font.load }).load;
+  if (typeof load !== "function") return;
+  await Promise.all(
+    FACES.filter((face) => families.includes(face.family)).map(async (face) => {
+      try {
+        await load.call(Font, { fontFamily: face.family, fontWeight: face.fontWeight, fontStyle: face.fontStyle });
+      } catch {
+        // Left to react-pdf.
+      }
+    }),
+  );
+}

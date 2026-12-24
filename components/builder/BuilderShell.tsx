@@ -5,7 +5,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { requestedTemplateId } from "@/components/templates/shared/theme";
 import { ADSENSE_SLOTS } from "@/lib/ads";
-import { chooseResumeTemplate, persistCurrentResume } from "@/lib/persistResume";
+import { chooseResumeTemplate, persistCurrentResume, startAutosave, type Autosave } from "@/lib/persistResume";
+import { focusWhenReady, useFieldAttention } from "@/lib/fieldAttention";
 import { detectCountry, dialCodeForCountry } from "@/lib/geo";
 import { hasSavedResumeData, loadResumeData } from "@/lib/storage";
 import {
@@ -200,6 +201,7 @@ export function BuilderShell() {
   const pendingFileRef = useRef<File | null>(null);
   const [initialFile, setInitialFile] = useState<File | null>(null);
   const formPaneRef = useRef<HTMLElement>(null);
+  const autosaveRef = useRef<Autosave | null>(null);
 
   useEffect(() => {
     // One-time localStorage hydration — the spec requires reading it inside
@@ -239,6 +241,19 @@ export function BuilderShell() {
     } else if (shouldOfferMobileBuilderTour()) setMobileTourOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Saves the draft as it's typed (debounced), and when the page is hidden
+  // or left. Only once the saved copy has been loaded back in above, so the
+  // empty first render is never what's saved.
+  useEffect(() => {
+    if (!hydrated) return;
+    const autosave = startAutosave();
+    autosaveRef.current = autosave;
+    return () => {
+      autosave.stop();
+      autosaveRef.current = null;
+    };
+  }, [hydrated]);
 
   // Country from Cloudflare, looked up once per browser (lib/geo.ts). It
   // only pre-fills the phone dial code, and only while no phone number has
@@ -310,11 +325,24 @@ export function BuilderShell() {
     if (scroller instanceof HTMLElement) scroller.scrollTop = 0;
   }, [activeKey]);
 
+  // A download warning (or anything else) asking for a field: open its step
+  // and focus the field once that step is on screen.
+  const attentionTarget = useFieldAttention((s) => s.target);
+  useEffect(() => {
+    if (!attentionTarget) return;
+    useFieldAttention.getState().clearTarget();
+    selectSection(attentionTarget.step);
+    if (attentionTarget.fieldId) focusWhenReady(attentionTarget.fieldId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attentionTarget]);
+
   const wizardOrder = getWizardOrder(sectionOrder);
   const stepIndex = wizardOrder.indexOf(activeKey);
 
   function selectSection(key: NavKey, direction?: 1 | -1) {
     if (key === activeKey) return;
+    // Leaving a step saves what's in it, finished or not.
+    autosaveRef.current?.flush();
     const from = wizardOrder.indexOf(activeKey);
     const to = wizardOrder.indexOf(key);
     setStepDir(direction ?? (to < from ? -1 : 1));
@@ -415,6 +443,9 @@ export function BuilderShell() {
         inert={tourOpen || mobileTourOpen || previewOpen || undefined}
       >
         <Navbar />
+        {/* The page's one h1, for screen readers and search: the visible
+            step titles below are h2s under it. */}
+        <h1 className="sr-only">Build your resume</h1>
         {/* Inert until hydrated: anything typed into the static form before
             React attaches would show in the field but never reach the store
             (Save & Next would stay disabled). */}
